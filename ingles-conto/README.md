@@ -32,4 +32,4 @@ Modo game (sons gerados no navegador, sem arquivos de áudio):
 
 Barras de votação ao vivo: `LIVE_BARS` em `config.js` (`true` = ao vivo, `false` = só depois de apertar R).
 
-Teclas na apresentação: → avança · ← volta · R mostra resultado · O reabre votação (com tempo novo) · M som · F tela cheia.
+Teclas na apresentação: Home volta ao início · → avança · ← volta · R mostra resultado · O reabre votação (com tempo novo) · M som · F tela cheia.
