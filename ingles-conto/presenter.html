@@ -48,6 +48,8 @@
   .scene .art svg { height:600px; width:auto; border-radius:22px; box-shadow:0 14px 40px rgba(0,0,0,.45); }
   .scene .txt { font-size:38px; line-height:1.4; margin-top:22px; text-align:center; }
   .scene .txt q { color:var(--accent); quotes:"“" "”"; }
+  .scene.long .art svg { height:500px; }
+  .scene.long .txt { font-size:33px; }
   /* votação */
   .poll .opts { margin-top:10px; display:flex; flex-direction:column; gap:26px; }
   .poll .row .lbl { display:flex; justify-content:space-between; font-size:38px; margin-bottom:10px; }
@@ -268,32 +270,19 @@ const ART = {
 const SLIDES = [
   { type: 'cover' },
   { type: 'join' },
-  { type: 'scene', art: 's1', tag: 'Scene 1', text: 'Monday, 10:30 p.m. The English class finished. Marcos was <b>tired</b> and <b>hungry</b>. He walked to the UFT parking lot to get his motorbike.' },
-  { type: 'scene', art: 's2', tag: 'Scene 2', text: 'He went to his usual spot under the big tree… but the motorbike <b>wasn’t there</b>! He looked again. Nothing!' },
-  { type: 'scene', art: 's3', tag: 'Scene 3', text: 'He ran to the security guard. <q>Someone stole my motorbike! A red Biz!</q> <q>Hmm… I didn’t see any red motorbikes tonight.</q>' },
-  { type: 'scene', art: 's4', tag: 'Scene 4', text: '<b>Eight</b> classmates looked for it with their phone lights. In two minutes, the class group had <b>47 messages</b>, 12 audios and one meme.' },
-  { type: 'scene', art: 's5', tag: 'Scene 5', text: 'After <b>twenty minutes</b>, Marcos took his phone, very serious. <q>That’s it. I’m calling the police!</q>' },
-  { type: 'poll', poll: 'q1' },
-  { type: 'scene', art: 's6', tag: 'Scene 6', text: 'But his phone rang. It was his wife: <q>Honey, I’m at the gate! Did you forget? I brought you by car today! Your motorbike is at the mechanic’s!</q>' },
-  { type: 'scene', art: 's7', tag: 'Scene 7', text: 'Eight classmates looked at Marcos. The guard looked at Marcos. Silence. <q>Well… I found my motorbike.</q>' },
-  { type: 'scene', art: 's8', tag: 'Scene 8', text: 'Next week, the guard waved: <q>Hey, Marcos! How did you come today?</q> And Marcos had a new nickname: <b>“Red Biz”</b>.' },
-  { type: 'poll', poll: 'q2' },
+  { type: 'scene', art: 's1', tag: 'Scene 1', text: 'It was Monday, ten thirty at night. The English class finished, and Marcos left the room. He was <b>tired</b> and <b>hungry</b>. He only wanted to go home and sleep, so he walked to the UFT parking lot to get his motorbike.' },
+  { type: 'scene', art: 's2', tag: 'Scene 2', text: 'He went to his usual spot, under the big tree. But the motorbike <b>wasn’t there</b>! He looked again. Nothing. He looked behind the tree. Nothing!' },
+  { type: 'scene', art: 's3', tag: 'Scene 3', text: 'Marcos ran to the security guard. <q>Help! Someone stole my motorbike! A red Biz!</q> The guard scratched his head. <q>Hmm… I didn’t see any red motorbikes tonight.</q>' },
+  { type: 'scene', art: 's4', tag: 'Scene 4', text: 'His classmates came out and started looking with their phone lights. <b>Eight people</b> walked around the dark parking lot. They even looked inside the trash can! A classmate sent a message to the class group: <q>URGENT! Marcos’s motorbike was stolen!</q> In two minutes, there were <b>forty-seven messages</b>, twelve audios and one meme.', long: true },
   { type: 'poll', poll: 'q3' },
+  { type: 'scene', art: 's5', tag: 'Scene 5', text: 'After <b>twenty minutes</b>, Marcos took his phone. He was very serious. <q>That’s it. I’m calling the police!</q>' },
   { type: 'poll', poll: 'q4' },
+  { type: 'poll', poll: 'q1' },
+  { type: 'scene', art: 's6', tag: 'Scene 6', text: 'But before he called, his phone rang. It was his wife. <q>Honey, where are you? I’m at the gate! Did you forget? I brought you by car today! Your motorbike has been <b>at the mechanic’s</b> since Saturday!</q>', long: true },
   { type: 'poll', poll: 'q5' },
-  { type: 'grid', tag: 'Story analysis', title: 'When? Where?', boxes: [
-      { q: 'WHEN?', s: 'Quando', a: 'On a Monday night, at 10:30 p.m., after the English class.' },
-      { q: 'WHERE?', s: 'Onde', a: 'In the parking lot of UFT, in Porto Nacional, Tocantins.' } ] },
-  { type: 'grid', tag: 'Story analysis', title: 'Which? How?', boxes: [
-      { q: 'WHICH?', s: 'Qual', a: 'Which motorbike? A red Biz… that wasn’t there!' },
-      { q: 'HOW?', s: 'Como', a: 'The classmates looked for it with their phone lights. The class group went crazy.' } ] },
-  { type: 'grid', tag: 'Story analysis', title: 'How many? How much?', boxes: [
-      { q: 'HOW MANY?', s: 'Contáveis', a: 'How many classmates helped? <b>Eight</b>.<br>How many messages? <b>47</b> (and 12 audios).' },
-      { q: 'HOW MUCH?', s: 'Incontáveis', a: 'How much time did they look for it? <b>Twenty minutes</b>.<br>How much stress? <b>A lot!</b>' } ] },
-  { type: 'grid', tag: 'Story analysis', title: 'Why?', boxes: [
-      { q: 'WHY?', s: 'Por quê', a: 'He was so tired that he forgot: his wife brought him by car, and his motorbike was at the mechanic’s.' },
-      { q: 'THE IRONY', s: 'A ironia', a: 'He almost called the police for a motorbike that was never there!' },
-      { q: 'THE LESSON', s: 'A lição', a: 'When we are tired and in a hurry, we forget the obvious. Breathe… and check before you panic! 😅', full: true } ] },
+  { type: 'scene', art: 's7', tag: 'Scene 7', text: 'Eight classmates looked at Marcos. The guard looked at Marcos. Silence. Marcos put his phone in his pocket, very slowly. <q>Well… I found my motorbike.</q>' },
+  { type: 'scene', art: 's8', tag: 'Scene 8', text: 'The next week, Marcos arrived at UFT. The guard waved and smiled: <q>Hey, Marcos! How did you come today?</q> And in class, Marcos had a new nickname: <b>“Red Biz”</b>.' },
+  { type: 'poll', poll: 'q2' },
   { type: 'rank' },
   { type: 'end' },
 ];
@@ -346,7 +335,7 @@ function render() {
       <div class="count">👥 <b id="pcount">0</b> people connected · type your nickname</div></div>
       <div class="people" id="people"></div></div>`;
   } else if (sl.type === 'scene') {
-    html = `<div class="slide scene"><div class="tag">${sl.tag}</div><div class="art">${ART[sl.art]()}</div><div class="txt">${sl.text}</div></div>`;
+    html = `<div class="slide scene${sl.long ? ' long' : ''}"><div class="tag">${sl.tag}</div><div class="art">${ART[sl.art]()}</div><div class="txt">${sl.text}</div></div>`;
   } else if (sl.type === 'poll') {
     const p = CFG.polls[sl.poll];
     html = `<div class="slide poll"><div class="timer" id="timer" hidden><svg viewBox="0 0 150 150"><circle class="bg" cx="75" cy="75" r="62"/>
