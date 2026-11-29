@@ -12,6 +12,15 @@ window.APP = {
   // false = barras escondidas ("?") até apertar R (suspense)
   LIVE_BARS: true,
 
+  // Tempo de cada votação em segundos (0 = sem cronômetro)
+  POLL_SECONDS: 20,
+
+  // true = ao acabar o tempo, mostra o resultado sozinho
+  AUTO_REVEAL: true,
+
+  // Música de fundo estilo game no slide do QR code
+  LOBBY_MUSIC: true,
+
   // Capa
   COVER: {
     title:      'THE MISSING MOTORBIKE',

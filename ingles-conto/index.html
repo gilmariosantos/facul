@@ -7,6 +7,7 @@
 <meta name="theme-color" content="#14213d">
 <title>Vote</title>
 <script src="config.js"></script>
+<script src="sfx.js"></script>
 <style>
   :root { --bg:#14213d; --card:#1f2f55; --text:#f5f5f5; --muted:#a9b4cc; --accent:#fca311; --ok:#2ecc71; }
   * { box-sizing:border-box; }
@@ -39,16 +40,25 @@
   .join .go:disabled { opacity:.5; }
   .join .hint { color:var(--muted); font-size:.9rem; margin:10px 0 0; text-align:center; }
   .err { color:#e74c3c; text-align:center; min-height:1.3em; margin:8px 0 0; }
+  .clock { display:flex; align-items:center; gap:10px; margin:-6px 0 16px; }
+  .clock .track { flex:1; height:10px; border-radius:6px; background:#2b3f6e; overflow:hidden; }
+  .clock .track span { display:block; height:100%; background:var(--accent); transition:width .25s linear; }
+  .clock b { font-size:1.3rem; min-width:2.2em; text-align:right; }
+  .clock.hurry .track span { background:#e74c3c; } .clock.hurry b { color:#e74c3c; }
+  #mute { position:absolute; right:14px; top:14px; background:none; border:0; font-size:1.3rem; cursor:pointer; }
+  #tap { margin:10px auto 0; max-width:440px; background:#fca311; color:#14213d; font-weight:700; border-radius:12px; padding:10px 14px; text-align:center; cursor:pointer; }
   .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--ok); margin-right:6px; animation:p 1.6s infinite; }
   @keyframes p { 50% { opacity:.3; } }
 </style>
 </head>
 <body>
-<header>
+<header style="position:relative">
+  <button id="mute" aria-label="Sound"></button>
   <h1 id="ttl"></h1>
   <p><span class="dot"></span>Live voting</p>
   <p class="who" id="who" hidden></p>
 </header>
+<div id="tap" hidden>🔊 Tap here to turn on the game sounds</div>
 <main><div id="app" class="card wait"><div class="big">⏳</div><p>Connecting…</p></div></main>
 
 <script>
@@ -58,6 +68,7 @@
   document.getElementById('ttl').textContent = window.APP.COVER.title;
   document.title = window.APP.COVER.title + ' — Vote';
   let token = null, lastKey = '', sending = false, nick = '', editing = false, joinedOnce = false, lastState = null;
+  let prev = null, offset = 0, unlocked = false;
 
   // token anônimo por aparelho (evita voto duplicado)
   function makeToken() {
@@ -69,6 +80,14 @@
 
   try { nick = localStorage.getItem('vote_nick') || ''; } catch (e) {}
   const who = document.getElementById('who');
+  const tap = document.getElementById('tap'), muteBtn = document.getElementById('mute');
+  const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+  const muteLabel = () => { muteBtn.textContent = SFX.muted ? '🔇' : '🔊'; };
+  function unlock() { if (unlocked) return; unlocked = true; SFX.unlock(); tap.hidden = true; }
+  document.addEventListener('pointerdown', unlock, { once: true });
+  tap.onclick = () => { unlock(); SFX.play('click'); };
+  muteBtn.onclick = () => { unlock(); SFX.setMuted(!SFX.muted); muteLabel(); };
+  muteLabel();
 
   function showWho() {
     if (!nick || editing) { who.hidden = true; return; }
@@ -100,6 +119,7 @@
       const r = await fetch(API, { method: 'POST', body: new URLSearchParams({ action: 'join', token, nick: v }) });
       const j = await r.json();
       if (!j.ok) throw new Error();
+      if (btn) { unlock(); SFX.play('join'); buzz(60); } else if (!unlocked) tap.hidden = false;
       nick = j.nick; joinedOnce = true; editing = false;
       try { localStorage.setItem('vote_nick', nick); } catch (e) {}
       showWho(); lastKey = ''; poll_();
@@ -134,7 +154,9 @@
       return;
     }
     app.className = 'card';
-    app.innerHTML = '<h2>' + esc(s.poll.question) + '</h2>' + s.poll.options.map((o, i) =>
+    app.innerHTML = '<h2>' + esc(s.poll.question) + '</h2>' +
+      (s.endsAt ? '<div class="clock" id="clock"><div class="track"><span id="cbar"></span></div><b id="csec"></b></div>' : '') +
+      s.poll.options.map((o, i) =>
       '<button class="opt' + (s.myVote === i ? ' sel' : '') + '" data-i="' + i + '">' + esc(o) + '</button>'
     ).join('') + '<p class="msg">' + (s.myVote !== null && s.myVote !== undefined ? 'Vote sent! ✔ You can change it.' : '') + '</p>';
     app.querySelectorAll('.opt').forEach(b => b.onclick = () => vote(s.active, +b.dataset.i));
@@ -142,11 +164,12 @@
 
   async function vote(poll, option) {
     if (sending) return; sending = true;
+    unlock(); SFX.play('vote'); buzz(30);
     const body = new URLSearchParams({ action: 'vote', token, poll, option });
     try {
       const r = await fetch(API, { method: 'POST', body });
       const j = await r.json();
-      if (!j.ok) { const m = app.querySelector('.msg'); if (m) { m.style.color = '#e74c3c'; m.textContent = 'Voting is closed.'; } }
+      if (!j.ok) { SFX.play('error'); const m = app.querySelector('.msg'); if (m) { m.style.color = '#e74c3c'; m.textContent = 'Time is up! Voting is closed.'; } }
     } catch (e) {}
     sending = false; lastKey = ''; poll_();
   }
@@ -163,13 +186,31 @@
       }
       joinedOnce = true;
       if (s.nick !== nick) { nick = s.nick; try { localStorage.setItem('vote_nick', nick); } catch (e) {} }
+      if (s.now) offset = s.now - Date.now();
+      if (prev) {
+        if (s.active && s.open && (s.active !== prev.active || !prev.open)) { SFX.play('question'); buzz([80, 60, 80]); }
+        else if (prev.open && !s.open && !s.reveal && s.active === prev.active && firedFor !== prev.end) { SFX.play('timeup'); buzz(300); }
+        if (s.reveal && !prev.reveal) { SFX.play('reveal'); buzz([50, 50, 50, 50, 200]); }
+      }
+      prev = { active: s.active, open: s.open, reveal: s.reveal, end: s.endsAt };
+      clockEnd = s.open && s.endsAt ? s.endsAt : null;
       if (editing) return;
       showWho();
       const key = JSON.stringify([s.active, s.open, s.reveal, s.myVote, s.reveal ? s.counts : 0]);
       if (key !== lastKey) { lastKey = key; render(s); }
     } catch (e) {}
   }
-  poll_(); setInterval(poll_, 2000);
+  let clockEnd = null, firedFor = null;
+  const clockTotal = Math.max(1, +window.APP.POLL_SECONDS || 20) * 1000;
+  setInterval(() => {
+    const c = document.getElementById('clock'); if (!c || !clockEnd) return;
+    const rem = Math.max(0, clockEnd - (Date.now() + offset)), sec = Math.ceil(rem / 1000);
+    document.getElementById('csec').textContent = sec + 's';
+    document.getElementById('cbar').style.width = Math.min(100, rem * 100 / clockTotal) + '%';
+    c.classList.toggle('hurry', sec <= 5);
+    if (rem <= 0 && firedFor !== clockEnd) { firedFor = clockEnd; SFX.play('timeup'); buzz(300); }   // acabou o tempo
+  }, 250);
+  poll_(); setInterval(poll_, 1500);
 })();
 </script>
 </body>

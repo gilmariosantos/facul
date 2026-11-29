@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Presenter</title>
 <script src="config.js"></script>
+<script src="sfx.js"></script>
 <script src="qrcode.js"></script>
 <style>
   :root { --bg:#0f1830; --panel:#14213d; --text:#f5f5f5; --muted:#a9b4cc; --accent:#fca311; --red:#e63946; }
@@ -53,6 +54,17 @@
   .poll .row .bar { height:42px; background:#22335c; border-radius:14px; overflow:hidden; }
   .poll .row .bar span { display:block; height:100%; width:0; background:var(--accent); border-radius:14px; transition:width .9s cubic-bezier(.2,.8,.2,1); }
   .poll .row.win .lbl { color:var(--accent); font-weight:800; }
+  .timer { position:absolute; right:70px; top:40px; width:150px; height:150px; }
+  .timer svg { width:100%; height:100%; transform:rotate(-90deg); }
+  .timer circle { fill:none; stroke-width:12; }
+  .timer .bg { stroke:#22335c; }
+  .timer .fg { stroke:var(--accent); stroke-linecap:round; transition:stroke-dashoffset .25s linear, stroke .3s; }
+  .timer span { position:absolute; inset:0; display:grid; place-items:center; font-size:64px; font-weight:900; }
+  .timer.hurry .fg { stroke:var(--red); }
+  .timer.hurry span { color:var(--red); animation:beat .5s infinite; }
+  @keyframes beat { 50% { transform:scale(1.15); } }
+  .poll h2 { padding-right:190px; }
+  #snd { position:fixed; left:16px; top:10px; z-index:9; font-size:15px; color:#889; background:none; border:0; cursor:pointer; }
   .poll .foot { margin-top:auto; display:flex; justify-content:space-between; align-items:center; font-size:28px; color:var(--muted); }
   .poll .mini { display:flex; align-items:center; gap:18px; }
   .poll .mini #qrmini { background:#fff; padding:6px; border-radius:10px; line-height:0; }
@@ -80,11 +92,13 @@
 <body>
 <div id="stage"></div>
 <div id="num"></div>
+<button id="snd" title="Som (M)"></button>
 <div id="bar">
   <button id="bPrev">◀ Voltar</button><button id="bNext">Avançar ▶</button>
   <button id="bReveal" class="hl">Mostrar resultado (R)</button><button id="bOpen">Reabrir votação (O)</button>
   <span class="sp"></span>
-  <span>Teclas: ← → espaço · R resultado · O reabrir · F tela cheia</span>
+  <span>Teclas: ← → espaço · R resultado · O reabrir · M som · F tela cheia</span>
+  <button id="bMute">Som (M)</button>
   <button id="bReset">Zerar votos</button>
 </div>
 
@@ -277,7 +291,7 @@ async function api(params, method = 'GET') {
     : await fetch(window.APP.API_URL, { method: 'POST', body: qs });
   return r.json();
 }
-const control = (cmd, poll = '') => api({ action: 'control', cmd, poll }, 'POST');
+const control = (cmd, poll = '', secs = 0) => api({ action: 'control', cmd, poll, secs }, 'POST');
 
 function qr(el, size) {
   try {
@@ -309,7 +323,9 @@ function render() {
     html = `<div class="slide scene"><div class="tag">${sl.tag}</div><div class="art">${ART[sl.art]()}</div><div class="txt">${sl.text}</div></div>`;
   } else if (sl.type === 'poll') {
     const p = CFG.polls[sl.poll];
-    html = `<div class="slide poll"><div class="tag">Your turn! Vote on your phone</div><h2>${esc(p.question)}</h2>
+    html = `<div class="slide poll"><div class="timer" id="timer" hidden><svg viewBox="0 0 150 150"><circle class="bg" cx="75" cy="75" r="62"/>
+      <circle class="fg" id="tring" cx="75" cy="75" r="62" stroke-dasharray="389.6" stroke-dashoffset="0"/></svg><span id="tnum"></span></div>
+      <div class="tag">Your turn! Vote on your phone</div><h2>${esc(p.question)}</h2>
       <div class="opts">${p.options.map((o, i) => `<div class="row" data-i="${i}"><div class="lbl"><span>${esc(o)}</span><span class="pct"></span></div>
       <div class="bar"><span></span></div><div class="who"></div></div>`).join('')}</div>
       <div class="foot"><div class="mini"><div id="qrmini"></div><div>Not connected yet?<br>Scan here!</div></div>
@@ -322,18 +338,57 @@ function render() {
   }
   stage.innerHTML = html;
 
+  SFX.music(sl.type === 'join' && window.APP.LOBBY_MUSIC !== false);
+  prevTotal = null; timerFired = false;
+  if (sl.type === 'scene' || sl.type === 'grid') SFX.play('whoosh');
+  if (sl.type === 'end') SFX.play('fanfare');
   if (sl.type === 'join') {
     qr(document.getElementById('qr'), 440);
-    refreshPeople(); pollTimer = setInterval(refreshPeople, 1500);
+    prevPeople = null; refreshPeople(); pollTimer = setInterval(refreshPeople, 1500);
   }
   if (sl.type === 'poll') {
     qr(document.getElementById('qrmini'), 110);
-    control('activate', sl.poll).then(refreshPoll);
-    pollTimer = setInterval(refreshPoll, 1500);
+    const isNew = state.active !== sl.poll;
+    if (isNew) SFX.play('question');
+    control('activate', sl.poll, pollSecs()).then(refreshPoll);
+    pollTimer = setInterval(refreshPoll, 1000);
   } else if (state.open) {
     control('close'); state.open = false;   // sai da votação: fecha
   }
 }
+
+/* ---------- cronômetro + sons do jogo ---------- */
+let prevTotal = null, prevPeople = null, clockOffset = 0, lastSec = null, timerFired = false;
+const pollSecs = () => Math.max(0, +window.APP.POLL_SECONDS || 0);
+
+function timerLoop() {
+  const el = document.getElementById('timer');
+  if (!el) return;
+  const sl = SLIDES[idx];
+  if (sl.type !== 'poll' || state.active !== sl.poll || !state.open || !state.endsAt) { el.hidden = true; lastSec = null; return; }
+  const total = pollSecs() * 1000 || 1;
+  const rem = Math.max(0, state.endsAt - (Date.now() + clockOffset));
+  const sec = Math.ceil(rem / 1000);
+  el.hidden = false;
+  document.getElementById('tnum').textContent = sec;
+  document.getElementById('tring').style.strokeDashoffset = 389.6 * (1 - Math.min(1, rem / total));
+  el.classList.toggle('hurry', sec <= 5);
+  if (sec !== lastSec && lastSec !== null && sec > 0) SFX.play(sec <= 5 ? 'tickHigh' : 'tick');
+  lastSec = sec;
+  if (rem <= 0 && !timerFired) {
+    timerFired = true;
+    SFX.play('timeup');
+    setTimeout(() => { if (window.APP.AUTO_REVEAL !== false) reveal(); else control('close').then(refreshPoll); }, 1300);
+  }
+}
+setInterval(timerLoop, 200);
+
+function updateMuteLabel() {
+  const t = SFX.muted ? '🔇 som desligado (M)' : '🔊 som ligado (M)';
+  document.getElementById('snd').textContent = t;
+  document.getElementById('bMute').textContent = SFX.muted ? 'Ligar som (M)' : 'Desligar som (M)';
+}
+function toggleMute() { SFX.unlock(); SFX.setMuted(!SFX.muted); updateMuteLabel(); }
 
 let shownPeople = '';
 async function refreshPeople() {
@@ -342,6 +397,8 @@ async function refreshPeople() {
   const list = state.people || [], box = document.getElementById('people');
   if (!box) return;
   document.getElementById('pcount').textContent = list.length;
+  if (prevPeople !== null && list.length > prevPeople) SFX.play('join');
+  prevPeople = list.length;
   const key = list.map(p => p.t + p.n).join('|');
   if (key === shownPeople) return;
   const had = new Set([...box.querySelectorAll('.chip')].map(c => c.dataset.t + c.textContent));
@@ -362,7 +419,10 @@ async function refreshPeople() {
 async function refreshPoll() {
   const sl = SLIDES[idx]; if (sl.type !== 'poll') return;
   try { state = await api({ action: 'state' }); } catch (e) { return; }
+  if (state.now) clockOffset = state.now - Date.now();
   if (state.active !== sl.poll) return;
+  if (prevTotal !== null && (state.total || 0) > prevTotal && state.open) SFX.play('vote');
+  prevTotal = state.total || 0;
   document.getElementById('status').innerHTML = state.reveal ? '<b>' + (state.total || 0) + '</b> votes — results'
     : (state.open ? '<span class="live">●</span> <b id="total">' + (state.total || 0) + '</b> votes' : '🔒 <b>' + (state.total || 0) + '</b> votes — closed');
   const counts = state.counts || [], total = counts.reduce((a, b) => a + b, 0) || 1, max = Math.max(...counts, 0);
@@ -379,10 +439,23 @@ async function refreshPoll() {
 }
 
 function go(d) { idx = Math.max(0, Math.min(SLIDES.length - 1, idx + d)); render(); }
-async function reveal() { if (SLIDES[idx].type === 'poll') { await control('reveal'); refreshPoll(); } }
-async function reopen() { if (SLIDES[idx].type === 'poll') { await control('open'); refreshPoll(); } }
+async function reveal() {
+  if (SLIDES[idx].type !== 'poll' || state.reveal) return;
+  timerFired = true; state.open = false;
+  SFX.play('reveal');
+  await control('reveal'); setTimeout(refreshPoll, 700);
+}
+async function reopen() {
+  if (SLIDES[idx].type !== 'poll') return;
+  timerFired = false; lastSec = null; prevTotal = null;
+  SFX.play('question');
+  await control('open', '', pollSecs()); refreshPoll();
+}
 
+addEventListener('pointerdown', () => SFX.unlock());
 addEventListener('keydown', e => {
+  SFX.unlock();
+  if (e.key.toLowerCase() === 'm') { toggleMute(); return; }
   if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); go(1); }
   else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); go(-1); }
   else if (e.key.toLowerCase() === 'r') reveal();
@@ -393,6 +466,9 @@ document.getElementById('bPrev').onclick = () => go(-1);
 document.getElementById('bNext').onclick = () => go(1);
 document.getElementById('bReveal').onclick = reveal;
 document.getElementById('bOpen').onclick = reopen;
+document.getElementById('bMute').onclick = toggleMute;
+document.getElementById('snd').onclick = toggleMute;
+updateMuteLabel();
 document.getElementById('bReset').onclick = async () => {
   if (window.confirm('Zerar todos os votos?')) { await control('reset'); state = {}; render(); }
 };

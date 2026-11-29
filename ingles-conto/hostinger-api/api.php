@@ -46,7 +46,8 @@ try {
         case 'state':
             $token = (string)($_GET['token'] ?? '');
             $s     = st_get();
-            $res   = ['active' => $s['active'], 'open' => $s['open'], 'reveal' => $s['reveal']];
+            $res   = ['active' => $s['active'], 'open' => $s['open'], 'reveal' => $s['reveal'],
+                      'endsAt' => $s['ends_at'], 'now' => now_ms()];
             $pres  = is_presenter();
             if ($token !== '') {
                 $res['nick'] = st_nick($token);   // null = precisa (re)entrar com apelido
@@ -108,7 +109,8 @@ try {
             if ($cmd === 'kick') {
                 st_kick((string)($_POST['token'] ?? ''));
             } else {
-                st_control($cmd, (string)($_POST['poll'] ?? ''));
+                $secs = max(0, min(600, (int)($_POST['secs'] ?? 0)));
+                st_control($cmd, (string)($_POST['poll'] ?? ''), $secs);
             }
             out(['ok' => true]);
 

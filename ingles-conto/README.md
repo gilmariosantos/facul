@@ -15,6 +15,15 @@ Conto curto com votação ao vivo por QR code — Produção e Compreensão Oral
 
 Apelidos: ao escanear o QR code, cada aluno digita um apelido. Os apelidos aparecem ao vivo no slide do QR code (clique num apelido para remover) e, depois de apertar R, aparece quem votou em cada opção.
 
+Modo game (sons gerados no navegador, sem arquivos de áudio):
+- **Slide do QR code:** música de fundo 8 bits e um "plim" a cada aluno que entra.
+- **Pergunta:** fanfarra ao abrir, cronômetro na tela com tique a cada segundo (mais agudo nos últimos 5 s), som a cada voto.
+- **Tempo esgotado:** buzina e, em seguida, rufar de tambor + "ta-dá" com o resultado (automático).
+- **Cenas:** "whoosh" na troca de slide; fanfarra no final.
+- **Celulares:** som e vibração ao entrar, quando a pergunta aparece, ao votar, quando o tempo acaba e no resultado; barra de tempo na pergunta.
+- **M** liga/desliga o som. O navegador só libera o áudio depois do primeiro clique ou tecla.
+- Ajustes em `config.js`: `POLL_SECONDS` (tempo da votação), `AUTO_REVEAL`, `LOBBY_MUSIC`.
+
 Barras de votação ao vivo: `LIVE_BARS` em `config.js` (`true` = ao vivo, `false` = só depois de apertar R).
 
-Teclas na apresentação: → avança · ← volta · R mostra resultado · O reabre votação · F tela cheia.
+Teclas na apresentação: → avança · ← volta · R mostra resultado · O reabre votação (com tempo novo) · M som · F tela cheia.

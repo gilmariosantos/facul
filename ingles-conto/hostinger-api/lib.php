@@ -29,8 +29,13 @@ function db(): PDO
         id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
         active VARCHAR(20) NULL,
         is_open TINYINT(1) NOT NULL DEFAULT 0,
-        reveal TINYINT(1) NOT NULL DEFAULT 0
+        reveal TINYINT(1) NOT NULL DEFAULT 0,
+        ends_at BIGINT NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // instalações antigas: adiciona a coluna do cronômetro se faltar
+    if (!$pdo->query("SHOW COLUMNS FROM conto_state LIKE 'ends_at'")->fetch()) {
+        $pdo->exec('ALTER TABLE conto_state ADD COLUMN ends_at BIGINT NULL');
+    }
     $pdo->exec("CREATE TABLE IF NOT EXISTS conto_votes (
         poll VARCHAR(20) NOT NULL,
         token VARCHAR(64) NOT NULL,
@@ -54,7 +59,7 @@ function json_default(): array
     foreach (POLLS as $id => $_) {
         $votes[$id] = [];
     }
-    return ['active' => null, 'open' => false, 'reveal' => false, 'votes' => $votes, 'people' => []];
+    return ['active' => null, 'open' => false, 'reveal' => false, 'ends_at' => null, 'votes' => $votes, 'people' => []];
 }
 
 function with_json(callable $fn, bool $write = false)
@@ -91,14 +96,21 @@ function with_json(callable $fn, bool $write = false)
 
 /* ---------- API de armazenamento ---------- */
 
-/** ['active' => ?string, 'open' => bool, 'reveal' => bool] */
+function now_ms(): int
+{
+    return (int)floor(microtime(true) * 1000);
+}
+
+/** ['active' => ?string, 'open' => bool, 'reveal' => bool, 'ends_at' => ?int (ms)] */
 function st_get(): array
 {
     if (use_db()) {
-        $r = db()->query('SELECT active, is_open, reveal FROM conto_state WHERE id = 1')->fetch();
-        return ['active' => $r['active'], 'open' => (bool)$r['is_open'], 'reveal' => (bool)$r['reveal']];
+        $r = db()->query('SELECT active, is_open, reveal, ends_at FROM conto_state WHERE id = 1')->fetch();
+        return ['active' => $r['active'], 'open' => (bool)$r['is_open'], 'reveal' => (bool)$r['reveal'],
+                'ends_at' => $r['ends_at'] !== null ? (int)$r['ends_at'] : null];
     }
-    return with_json(fn(array &$s) => ['active' => $s['active'], 'open' => $s['open'], 'reveal' => $s['reveal']]);
+    return with_json(fn(array &$s) => ['active' => $s['active'], 'open' => $s['open'], 'reveal' => $s['reveal'],
+                                        'ends_at' => $s['ends_at'] ?? null]);
 }
 
 /** Contagem por opção, total e voto do token. */
@@ -139,8 +151,8 @@ function st_vote(string $poll, string $token, int $opt): bool
     if (use_db()) {
         $pdo = db();
         $pdo->beginTransaction();
-        $st = $pdo->query('SELECT active, is_open FROM conto_state WHERE id = 1 FOR UPDATE')->fetch();
-        if ($st['active'] !== $poll || !$st['is_open']) {
+        $st = $pdo->query('SELECT active, is_open, ends_at FROM conto_state WHERE id = 1 FOR UPDATE')->fetch();
+        if ($st['active'] !== $poll || !$st['is_open'] || ($st['ends_at'] !== null && now_ms() > (int)$st['ends_at'] + 1500)) {
             $pdo->rollBack();
             return false;
         }
@@ -151,7 +163,8 @@ function st_vote(string $poll, string $token, int $opt): bool
         return true;
     }
     return with_json(function (array &$s) use ($poll, $token, $opt) {
-        if ($s['active'] !== $poll || !$s['open']) {
+        $end = $s['ends_at'] ?? null;
+        if ($s['active'] !== $poll || !$s['open'] || ($end !== null && now_ms() > $end + 1500)) {
             return false;
         }
         $s['votes'][$poll][$token] = $opt;
@@ -159,40 +172,43 @@ function st_vote(string $poll, string $token, int $opt): bool
     }, true);
 }
 
-/** Comandos do apresentador. */
-function st_control(string $cmd, string $poll): void
+/** Comandos do apresentador. $secs = duração do cronômetro (0 = sem tempo). */
+function st_control(string $cmd, string $poll, int $secs = 0): void
 {
+    $end = $secs > 0 ? now_ms() + $secs * 1000 : null;
     if (use_db()) {
         $pdo = db();
         switch ($cmd) {
             case 'activate':
                 if (isset(POLLS[$poll])) {
-                    $q = $pdo->prepare('UPDATE conto_state SET active = ?, is_open = 1, reveal = 0 WHERE id = 1 AND (active IS NULL OR active <> ?)');
-                    $q->execute([$poll, $poll]);
+                    $q = $pdo->prepare('UPDATE conto_state SET active = ?, is_open = 1, reveal = 0, ends_at = ? WHERE id = 1 AND (active IS NULL OR active <> ?)');
+                    $q->execute([$poll, $end, $poll]);
                 }
                 break;
-            case 'open':   $pdo->exec('UPDATE conto_state SET is_open = 1, reveal = 0 WHERE id = 1'); break;
-            case 'close':  $pdo->exec('UPDATE conto_state SET is_open = 0 WHERE id = 1'); break;
-            case 'reveal': $pdo->exec('UPDATE conto_state SET reveal = 1, is_open = 0 WHERE id = 1'); break;
+            case 'open':
+                $pdo->prepare('UPDATE conto_state SET is_open = 1, reveal = 0, ends_at = ? WHERE id = 1')->execute([$end]);
+                break;
+            case 'close':  $pdo->exec('UPDATE conto_state SET is_open = 0, ends_at = NULL WHERE id = 1'); break;
+            case 'reveal': $pdo->exec('UPDATE conto_state SET reveal = 1, is_open = 0, ends_at = NULL WHERE id = 1'); break;
             case 'hide':   $pdo->exec('UPDATE conto_state SET reveal = 0 WHERE id = 1'); break;
             case 'reset':
                 $pdo->exec('DELETE FROM conto_votes');
                 $pdo->exec('DELETE FROM conto_people');
-                $pdo->exec('UPDATE conto_state SET active = NULL, is_open = 0, reveal = 0 WHERE id = 1');
+                $pdo->exec('UPDATE conto_state SET active = NULL, is_open = 0, reveal = 0, ends_at = NULL WHERE id = 1');
                 break;
         }
         return;
     }
-    with_json(function (array &$s) use ($cmd, $poll) {
+    with_json(function (array &$s) use ($cmd, $poll, $end) {
         switch ($cmd) {
             case 'activate':
                 if (isset(POLLS[$poll]) && $s['active'] !== $poll) {
-                    $s['active'] = $poll; $s['open'] = true; $s['reveal'] = false;
+                    $s['active'] = $poll; $s['open'] = true; $s['reveal'] = false; $s['ends_at'] = $end;
                 }
                 break;
-            case 'open':   $s['open'] = true; $s['reveal'] = false; break;
-            case 'close':  $s['open'] = false; break;
-            case 'reveal': $s['reveal'] = true; $s['open'] = false; break;
+            case 'open':   $s['open'] = true; $s['reveal'] = false; $s['ends_at'] = $end; break;
+            case 'close':  $s['open'] = false; $s['ends_at'] = null; break;
+            case 'reveal': $s['reveal'] = true; $s['open'] = false; $s['ends_at'] = null; break;
             case 'hide':   $s['reveal'] = false; break;
             case 'reset':  $s = json_default(); break;
         }
