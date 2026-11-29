@@ -47,16 +47,42 @@ try {
             $token = (string)($_GET['token'] ?? '');
             $s     = st_get();
             $res   = ['active' => $s['active'], 'open' => $s['open'], 'reveal' => $s['reveal']];
+            $pres  = is_presenter();
+            if ($token !== '') {
+                $res['nick'] = st_nick($token);   // null = precisa (re)entrar com apelido
+            }
+            if ($pres) {
+                $res['people'] = st_people();
+            }
             if ($s['active'] !== null && isset(POLLS[$s['active']])) {
                 $info          = st_poll_info($s['active'], $token);
                 $res['poll']   = POLLS[$s['active']];
                 $res['total']  = $info['total'];
                 $res['myVote'] = $info['mine'];
-                if (is_presenter() || $s['reveal']) {
+                if ($pres || $s['reveal']) {
                     $res['counts'] = $info['counts'];
+                }
+                if ($pres && $s['reveal']) {
+                    $res['voters'] = st_voters($s['active']);
                 }
             }
             out($res);
+
+        // Aluno entra com apelido
+        case 'join':
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+                out(['ok' => false, 'error' => 'method'], 405);
+            }
+            $token = (string)($_POST['token'] ?? '');
+            $nick  = clean_nick((string)($_POST['nick'] ?? ''));
+            if (!preg_match('/^[a-zA-Z0-9]{16,64}$/', $token)) {
+                out(['ok' => false, 'error' => 'invalid'], 400);
+            }
+            if (mb_strlen($nick) < 2) {
+                out(['ok' => false, 'error' => 'nick'], 400);
+            }
+            st_join($token, $nick);
+            out(['ok' => true, 'nick' => $nick]);
 
         // Voto da plateia
         case 'vote':
@@ -78,7 +104,12 @@ try {
             if (!is_presenter()) {
                 out(['ok' => false, 'error' => 'forbidden'], 403);
             }
-            st_control((string)($_POST['cmd'] ?? ''), (string)($_POST['poll'] ?? ''));
+            $cmd = (string)($_POST['cmd'] ?? '');
+            if ($cmd === 'kick') {
+                st_kick((string)($_POST['token'] ?? ''));
+            } else {
+                st_control($cmd, (string)($_POST['poll'] ?? ''));
+            }
             out(['ok' => true]);
 
         default:

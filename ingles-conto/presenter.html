@@ -29,6 +29,18 @@
   .join .info { max-width:640px; }
   .join .url { font-size:30px; color:var(--accent); word-break:break-all; margin-top:18px; }
   .join .count { font-size:28px; color:var(--muted); margin-top:30px; }
+  .join { flex-wrap:wrap; align-content:center; }
+  .join h1 { font-size:64px; }
+  .people { width:100%; margin-top:34px; display:flex; flex-wrap:wrap; gap:12px; justify-content:center; max-height:230px; overflow:hidden; }
+  .chip { background:#22335c; border:2px solid #31477a; color:var(--text); padding:8px 18px; border-radius:999px; font-size:26px; cursor:pointer; animation:pop .35s ease; }
+  .chip:hover { border-color:var(--red); text-decoration:line-through; }
+  @keyframes pop { from { transform:scale(.4); opacity:0; } to { transform:none; opacity:1; } }
+  .poll.revealed .opts { gap:10px; margin-top:0; }
+  .poll.revealed h2 { margin-bottom:14px; }
+  .poll.revealed .row .lbl { font-size:34px; margin-bottom:6px; }
+  .poll.revealed .row .bar { height:34px; }
+  .poll.revealed .mini { visibility:hidden; }
+  .poll .row .who { font-size:22px; color:var(--muted); margin-top:6px; min-height:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   /* cenas */
   .scene { padding:40px 70px 44px; }
   .scene .art { flex:1; display:flex; justify-content:center; align-items:center; min-height:0; }
@@ -291,14 +303,15 @@ function render() {
   } else if (sl.type === 'join') {
     html = `<div class="slide join"><div id="qr"></div><div class="info"><div class="tag">Join the story</div>
       <h1>Take your phone<br>and scan the code!</h1><div class="url">${esc(CFG.join)}</div>
-      <div class="count">You will vote during the story 🗳️</div></div></div>`;
+      <div class="count">👥 <b id="pcount">0</b> people connected · type your nickname</div></div>
+      <div class="people" id="people"></div></div>`;
   } else if (sl.type === 'scene') {
     html = `<div class="slide scene"><div class="tag">${sl.tag}</div><div class="art">${ART[sl.art]()}</div><div class="txt">${sl.text}</div></div>`;
   } else if (sl.type === 'poll') {
     const p = CFG.polls[sl.poll];
     html = `<div class="slide poll"><div class="tag">Your turn! Vote on your phone</div><h2>${esc(p.question)}</h2>
       <div class="opts">${p.options.map((o, i) => `<div class="row" data-i="${i}"><div class="lbl"><span>${esc(o)}</span><span class="pct"></span></div>
-      <div class="bar"><span></span></div></div>`).join('')}</div>
+      <div class="bar"><span></span></div><div class="who"></div></div>`).join('')}</div>
       <div class="foot"><div class="mini"><div id="qrmini"></div><div>Not connected yet?<br>Scan here!</div></div>
       <div id="status"><span class="live">●</span> <b id="total">0</b> votes</div></div></div>`;
   } else if (sl.type === 'grid') {
@@ -309,7 +322,10 @@ function render() {
   }
   stage.innerHTML = html;
 
-  if (sl.type === 'join') qr(document.getElementById('qr'), 440);
+  if (sl.type === 'join') {
+    qr(document.getElementById('qr'), 440);
+    refreshPeople(); pollTimer = setInterval(refreshPeople, 1500);
+  }
   if (sl.type === 'poll') {
     qr(document.getElementById('qrmini'), 110);
     control('activate', sl.poll).then(refreshPoll);
@@ -317,6 +333,30 @@ function render() {
   } else if (state.open) {
     control('close'); state.open = false;   // sai da votação: fecha
   }
+}
+
+let shownPeople = '';
+async function refreshPeople() {
+  if (SLIDES[idx].type !== 'join') return;
+  try { state = await api({ action: 'state' }); } catch (e) { return; }
+  const list = state.people || [], box = document.getElementById('people');
+  if (!box) return;
+  document.getElementById('pcount').textContent = list.length;
+  const key = list.map(p => p.t + p.n).join('|');
+  if (key === shownPeople) return;
+  const had = new Set([...box.querySelectorAll('.chip')].map(c => c.dataset.t + c.textContent));
+  shownPeople = key;
+  box.innerHTML = '';
+  list.slice(-40).forEach(p => {                  // mostra os 40 mais recentes
+    const c = document.createElement('span');
+    c.className = 'chip'; c.dataset.t = p.t; c.textContent = p.n; c.title = 'Clique para remover';
+    if (had.has(p.t + p.n)) c.style.animation = 'none';
+    c.onclick = async () => {
+      if (!window.confirm('Remover "' + p.n + '"?')) return;
+      await api({ action: 'control', cmd: 'kick', token: p.t }, 'POST'); shownPeople = ''; refreshPeople();
+    };
+    box.appendChild(c);
+  });
 }
 
 async function refreshPoll() {
@@ -327,11 +367,14 @@ async function refreshPoll() {
     : (state.open ? '<span class="live">●</span> <b id="total">' + (state.total || 0) + '</b> votes' : '🔒 <b>' + (state.total || 0) + '</b> votes — closed');
   const counts = state.counts || [], total = counts.reduce((a, b) => a + b, 0) || 1, max = Math.max(...counts, 0);
   const show = state.reveal || window.APP.LIVE_BARS !== false;   // barras ao vivo (padrão) ou só após R
+  const pslide = document.querySelector('.slide.poll'); if (pslide) pslide.classList.toggle('revealed', !!state.reveal);
   document.querySelectorAll('.poll .row').forEach(row => {
     const i = +row.dataset.i, n = counts[i] || 0, pct = Math.round(n * 100 / total);
     row.querySelector('.bar span').style.width = show ? pct + '%' : '0';
     row.querySelector('.pct').textContent = show ? (state.reveal ? pct + '%' : n + (n === 1 ? ' vote' : ' votes')) : '?';
     row.classList.toggle('win', state.reveal && max > 0 && counts[i] === max);
+    const names = (state.reveal && state.voters) ? state.voters[i] || [] : [];
+    row.querySelector('.who').textContent = names.length ? names.slice(0, 14).join(' · ') + (names.length > 14 ? ' +' + (names.length - 14) : '') : '';
   });
 }
 

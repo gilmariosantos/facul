@@ -31,6 +31,14 @@
   .res .bar { height:14px; border-radius:8px; background:#2b3f6e; overflow:hidden; }
   .res .bar span { display:block; height:100%; background:var(--accent); border-radius:8px; transition:width .6s; }
   .res.mine .lbl { color:var(--accent); font-weight:700; }
+  .who { margin:6px 0 0; font-size:.9rem; color:var(--text); }
+  .who button { background:none; border:0; color:var(--accent); font-size:.85rem; cursor:pointer; text-decoration:underline; }
+  .join input { width:100%; padding:16px; font-size:1.2rem; border-radius:14px; border:2px solid #3a4f82; background:#14213d; color:var(--text); outline:none; }
+  .join input:focus { border-color:var(--accent); }
+  .join .go { margin-top:14px; width:100%; padding:16px; border:0; border-radius:14px; background:var(--accent); color:#14213d; font-size:1.15rem; font-weight:800; cursor:pointer; }
+  .join .go:disabled { opacity:.5; }
+  .join .hint { color:var(--muted); font-size:.9rem; margin:10px 0 0; text-align:center; }
+  .err { color:#e74c3c; text-align:center; min-height:1.3em; margin:8px 0 0; }
   .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--ok); margin-right:6px; animation:p 1.6s infinite; }
   @keyframes p { 50% { opacity:.3; } }
 </style>
@@ -39,6 +47,7 @@
 <header>
   <h1 id="ttl"></h1>
   <p><span class="dot"></span>Live voting</p>
+  <p class="who" id="who" hidden></p>
 </header>
 <main><div id="app" class="card wait"><div class="big">⏳</div><p>Connecting…</p></div></main>
 
@@ -48,7 +57,7 @@
   const API = window.APP.API_URL;
   document.getElementById('ttl').textContent = window.APP.COVER.title;
   document.title = window.APP.COVER.title + ' — Vote';
-  let token = null, lastKey = '', sending = false;
+  let token = null, lastKey = '', sending = false, nick = '', editing = false, joinedOnce = false, lastState = null;
 
   // token anônimo por aparelho (evita voto duplicado)
   function makeToken() {
@@ -57,6 +66,48 @@
   }
   try { token = localStorage.getItem('vote_token'); if (!token) { token = makeToken(); localStorage.setItem('vote_token', token); } }
   catch (e) { token = makeToken(); }
+
+  try { nick = localStorage.getItem('vote_nick') || ''; } catch (e) {}
+  const who = document.getElementById('who');
+
+  function showWho() {
+    if (!nick || editing) { who.hidden = true; return; }
+    who.hidden = false;
+    who.innerHTML = 'Hi, <b>' + esc(nick) + '</b> 👋 <button id="chg">change</button>';
+    document.getElementById('chg').onclick = () => { editing = true; joinForm(''); };
+  }
+
+  function joinForm(msg) {
+    editing = true; showWho();
+    app.className = 'card join';
+    app.innerHTML = '<h2>What\'s your nickname?</h2>' +
+      '<input id="nk" maxlength="20" autocomplete="off" autocapitalize="words" placeholder="Ex.: Biz Lover" value="' + esc(nick) + '">' +
+      '<button class="go" id="go">Join the story 🏍️</button>' +
+      '<p class="err" id="er">' + esc(msg || '') + '</p>' +
+      '<p class="hint">Your nickname will appear on the screen. Be nice! 😉</p>';
+    const inp = document.getElementById('nk'), go = document.getElementById('go');
+    inp.focus();
+    const submit = () => join(inp.value, go);
+    go.onclick = submit;
+    inp.onkeydown = e => { if (e.key === 'Enter') submit(); };
+  }
+
+  async function join(value, btn) {
+    const v = value.trim();
+    if (v.length < 2) { document.getElementById('er').textContent = 'At least 2 letters, please.'; return; }
+    if (btn) btn.disabled = true;
+    try {
+      const r = await fetch(API, { method: 'POST', body: new URLSearchParams({ action: 'join', token, nick: v }) });
+      const j = await r.json();
+      if (!j.ok) throw new Error();
+      nick = j.nick; joinedOnce = true; editing = false;
+      try { localStorage.setItem('vote_nick', nick); } catch (e) {}
+      showWho(); lastKey = ''; poll_();
+    } catch (e) {
+      if (btn) btn.disabled = false;
+      const er = document.getElementById('er'); if (er) er.textContent = 'Connection error. Try again.';
+    }
+  }
 
   const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -104,6 +155,16 @@
     try {
       const r = await fetch(API + '?action=state&token=' + token + '&t=' + Date.now(), { cache: 'no-store' });
       const s = await r.json();
+      lastState = s;
+      if (s.nick === null || s.nick === undefined) {          // servidor não conhece este aparelho
+        if (nick && !joinedOnce) { joinedOnce = true; await join(nick); return; }   // volta sozinho com o apelido salvo
+        if (!editing) joinForm(joinedOnce ? 'Please enter your nickname again.' : '');
+        return;
+      }
+      joinedOnce = true;
+      if (s.nick !== nick) { nick = s.nick; try { localStorage.setItem('vote_nick', nick); } catch (e) {} }
+      if (editing) return;
+      showWho();
       const key = JSON.stringify([s.active, s.open, s.reveal, s.myVote, s.reveal ? s.counts : 0]);
       if (key !== lastKey) { lastKey = key; render(s); }
     } catch (e) {}

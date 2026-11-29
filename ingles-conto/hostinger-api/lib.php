@@ -38,6 +38,11 @@ function db(): PDO
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         PRIMARY KEY (poll, token)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS conto_people (
+        token VARCHAR(64) NOT NULL PRIMARY KEY,
+        nick VARCHAR(40) NOT NULL,
+        joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $pdo->exec("INSERT IGNORE INTO conto_state (id) VALUES (1)");
     return $pdo;
 }
@@ -49,7 +54,7 @@ function json_default(): array
     foreach (POLLS as $id => $_) {
         $votes[$id] = [];
     }
-    return ['active' => null, 'open' => false, 'reveal' => false, 'votes' => $votes];
+    return ['active' => null, 'open' => false, 'reveal' => false, 'votes' => $votes, 'people' => []];
 }
 
 function with_json(callable $fn, bool $write = false)
@@ -71,6 +76,7 @@ function with_json(callable $fn, bool $write = false)
     foreach (POLLS as $id => $_) {
         $s['votes'][$id] ??= [];
     }
+    $s['people'] ??= [];
     $r = $fn($s);
     if ($write) {
         ftruncate($fp, 0);
@@ -171,6 +177,7 @@ function st_control(string $cmd, string $poll): void
             case 'hide':   $pdo->exec('UPDATE conto_state SET reveal = 0 WHERE id = 1'); break;
             case 'reset':
                 $pdo->exec('DELETE FROM conto_votes');
+                $pdo->exec('DELETE FROM conto_people');
                 $pdo->exec('UPDATE conto_state SET active = NULL, is_open = 0, reveal = 0 WHERE id = 1');
                 break;
         }
@@ -188,6 +195,96 @@ function st_control(string $cmd, string $poll): void
             case 'reveal': $s['reveal'] = true; $s['open'] = false; break;
             case 'hide':   $s['reveal'] = false; break;
             case 'reset':  $s = json_default(); break;
+        }
+    }, true);
+}
+
+/* ---------- Participantes (apelidos) ---------- */
+
+/** Limpa o apelido: sem tags, sem espaços extras, 2 a 20 caracteres. */
+function clean_nick(string $nick): string
+{
+    $nick = strip_tags($nick);
+    $nick = preg_replace('/[\x00-\x1F\x7F]/u', '', $nick) ?? '';
+    $nick = trim(preg_replace('/\s+/u', ' ', $nick) ?? '');
+    return mb_substr($nick, 0, 20);
+}
+
+function st_join(string $token, string $nick): void
+{
+    if (use_db()) {
+        $q = db()->prepare('INSERT INTO conto_people (token, nick) VALUES (?, ?) ON DUPLICATE KEY UPDATE nick = VALUES(nick)');
+        $q->execute([$token, $nick]);
+        return;
+    }
+    with_json(function (array &$s) use ($token, $nick) {
+        $s['people'][$token] = $nick;
+    }, true);
+}
+
+function st_nick(string $token): ?string
+{
+    if ($token === '') {
+        return null;
+    }
+    if (use_db()) {
+        $q = db()->prepare('SELECT nick FROM conto_people WHERE token = ?');
+        $q->execute([$token]);
+        $v = $q->fetchColumn();
+        return $v === false ? null : (string)$v;
+    }
+    return with_json(fn(array &$s) => $s['people'][$token] ?? null);
+}
+
+/** Lista de participantes na ordem de chegada: [['t' => token, 'n' => apelido], ...] */
+function st_people(): array
+{
+    if (use_db()) {
+        $rows = db()->query('SELECT token, nick FROM conto_people ORDER BY joined_at, nick')->fetchAll();
+        return array_map(fn($r) => ['t' => $r['token'], 'n' => $r['nick']], $rows);
+    }
+    return with_json(function (array &$s) {
+        $out = [];
+        foreach ($s['people'] as $t => $n) {
+            $out[] = ['t' => (string)$t, 'n' => $n];
+        }
+        return $out;
+    });
+}
+
+/** Apelidos de quem votou em cada opção. */
+function st_voters(string $poll): array
+{
+    $by = array_fill(0, count(POLLS[$poll]['options']), []);
+    if (use_db()) {
+        $q = db()->prepare('SELECT v.opt, COALESCE(p.nick, "?") nick FROM conto_votes v
+                            LEFT JOIN conto_people p ON p.token = v.token WHERE v.poll = ? ORDER BY v.created_at');
+        $q->execute([$poll]);
+        foreach ($q as $r) {
+            $by[(int)$r['opt']][] = $r['nick'];
+        }
+        return $by;
+    }
+    return with_json(function (array &$s) use ($poll, $by) {
+        foreach ($s['votes'][$poll] as $t => $opt) {
+            $by[$opt][] = $s['people'][$t] ?? '?';
+        }
+        return $by;
+    });
+}
+
+/** Remove um participante (e os votos dele). */
+function st_kick(string $token): void
+{
+    if (use_db()) {
+        db()->prepare('DELETE FROM conto_people WHERE token = ?')->execute([$token]);
+        db()->prepare('DELETE FROM conto_votes WHERE token = ?')->execute([$token]);
+        return;
+    }
+    with_json(function (array &$s) use ($token) {
+        unset($s['people'][$token]);
+        foreach ($s['votes'] as $id => $_) {
+            unset($s['votes'][$id][$token]);
         }
     }, true);
 }
