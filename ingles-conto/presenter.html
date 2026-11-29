@@ -427,7 +427,7 @@ function toggleMute() { SFX.unlock(); SFX.setMuted(!SFX.muted); updateMuteLabel(
 let shownPeople = '';
 async function refreshPeople() {
   if (SLIDES[idx].type !== 'join') return;
-  try { state = await api({ action: 'state' }); } catch (e) { return; }
+  try { const st = await api({ action: 'state' }); if (!st || !('active' in st)) return; state = st; } catch (e) { return; }
   const list = state.people || [], box = document.getElementById('people');
   if (!box) return;
   document.getElementById('pcount').textContent = list.length;
@@ -443,7 +443,7 @@ async function refreshPeople() {
     c.className = 'chip'; c.dataset.t = p.t; c.textContent = p.n; c.title = 'Clique para remover';
     if (had.has(p.t + p.n)) c.style.animation = 'none';
     c.onclick = async () => {
-      if (!window.confirm('Remover "' + p.n + '"?')) return;
+      if (!window.confirm('Remover "' + p.n + '"? O apelido fica bloqueado.')) return;
       await api({ action: 'control', cmd: 'kick', token: p.t }, 'POST'); shownPeople = ''; refreshPeople();
     };
     box.appendChild(c);
@@ -471,7 +471,7 @@ async function showRanking() {
 
 async function refreshPoll() {
   const sl = SLIDES[idx]; if (sl.type !== 'poll') return;
-  try { state = await api({ action: 'state' }); } catch (e) { return; }
+  try { const st = await api({ action: 'state' }); if (!st || !('active' in st)) return; state = st; } catch (e) { return; }
   if (state.now) clockOffset = state.now - Date.now();
   if (state.active !== sl.poll) return;
   if (prevTotal !== null && (state.total || 0) > prevTotal && state.open) SFX.play('vote');

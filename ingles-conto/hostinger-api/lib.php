@@ -57,7 +57,11 @@ function db(): PDO
         PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     ]);
-    // cria as tabelas na primeira execução (e atualiza instalações antigas)
+    // cria/atualiza as tabelas só uma vez (marca um arquivo em data/ para não repetir a cada consulta)
+    $flag = __DIR__ . '/data/.schema-v4';
+    if (is_file($flag)) {
+        return $pdo;
+    }
     $pdo->exec("CREATE TABLE IF NOT EXISTS conto_state (
         id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
         active VARCHAR(20) NULL,
@@ -78,6 +82,9 @@ function db(): PDO
         nick VARCHAR(40) NOT NULL,
         joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS conto_banned (
+        nick VARCHAR(40) NOT NULL PRIMARY KEY
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $pdo->exec("CREATE TABLE IF NOT EXISTS conto_polls (
         poll VARCHAR(20) NOT NULL PRIMARY KEY,
         started_ms BIGINT NOT NULL,
@@ -90,6 +97,10 @@ function db(): PDO
         $pdo->exec('ALTER TABLE conto_votes ADD COLUMN voted_ms BIGINT NULL AFTER opt');
     }
     $pdo->exec("INSERT IGNORE INTO conto_state (id) VALUES (1)");
+    if (!is_dir(dirname($flag))) {
+        @mkdir(dirname($flag), 0775, true);
+    }
+    @file_put_contents($flag, date('c'));
     return $pdo;
 }
 
@@ -101,7 +112,7 @@ function json_default(): array
         $votes[$id] = [];
     }
     return ['active' => null, 'open' => false, 'reveal' => false, 'ends_at' => null,
-            'votes' => $votes, 'people' => [], 'timing' => []];
+            'votes' => $votes, 'people' => [], 'timing' => [], 'banned' => []];
 }
 
 function with_json(callable $fn, bool $write = false)
@@ -125,6 +136,7 @@ function with_json(callable $fn, bool $write = false)
     }
     $s['people'] ??= [];
     $s['timing'] ??= [];
+    $s['banned'] ??= [];
     $r = $fn($s);
     if ($write) {
         ftruncate($fp, 0);
@@ -279,6 +291,7 @@ function st_control(string $cmd, string $poll, int $secs = 0): void
                 $pdo->exec('DELETE FROM conto_votes');
                 $pdo->exec('DELETE FROM conto_people');
                 $pdo->exec('DELETE FROM conto_polls');
+                $pdo->exec('DELETE FROM conto_banned');
                 $pdo->exec('UPDATE conto_state SET active = NULL, is_open = 0, reveal = 0, ends_at = NULL WHERE id = 1');
                 break;
         }
@@ -358,15 +371,26 @@ function clean_nick(string $nick): string
     return mb_substr($nick, 0, 20);
 }
 
-function st_join(string $token, string $nick): void
+/** Entra/renomeia. Retorna false se o apelido foi removido pelo apresentador. */
+function st_join(string $token, string $nick): bool
 {
+    $key = mb_strtolower($nick);
     if (use_db()) {
+        $q = db()->prepare('SELECT 1 FROM conto_banned WHERE nick = ?');
+        $q->execute([$key]);
+        if ($q->fetchColumn()) {
+            return false;
+        }
         $q = db()->prepare('INSERT INTO conto_people (token, nick) VALUES (?, ?) ON DUPLICATE KEY UPDATE nick = VALUES(nick)');
         $q->execute([$token, $nick]);
-        return;
+        return true;
     }
-    with_json(function (array &$s) use ($token, $nick) {
+    return with_json(function (array &$s) use ($token, $nick, $key) {
+        if (in_array($key, $s['banned'], true)) {
+            return false;
+        }
         $s['people'][$token] = $nick;
+        return true;
     }, true);
 }
 
@@ -414,15 +438,22 @@ function st_voters(string $poll): array
     return $by;
 }
 
-/** Remove um participante (e os votos dele). */
+/** Remove um participante (e os votos dele) e bloqueia o apelido. */
 function st_kick(string $token): void
 {
+    $nick = st_nick($token);
     if (use_db()) {
+        if ($nick !== null) {
+            db()->prepare('INSERT IGNORE INTO conto_banned (nick) VALUES (?)')->execute([mb_strtolower($nick)]);
+        }
         db()->prepare('DELETE FROM conto_people WHERE token = ?')->execute([$token]);
         db()->prepare('DELETE FROM conto_votes WHERE token = ?')->execute([$token]);
         return;
     }
-    with_json(function (array &$s) use ($token) {
+    with_json(function (array &$s) use ($token, $nick) {
+        if ($nick !== null) {
+            $s['banned'][] = mb_strtolower($nick);
+        }
         unset($s['people'][$token]);
         foreach ($s['votes'] as $id => $_) {
             unset($s['votes'][$id][$token]);

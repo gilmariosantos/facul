@@ -75,7 +75,7 @@
   document.getElementById('ttl').textContent = window.APP.COVER.title;
   document.title = window.APP.COVER.title + ' — Vote';
   let token = null, lastKey = '', sending = false, nick = '', editing = false, joinedOnce = false, lastState = null;
-  let prev = null, offset = 0, unlocked = false;
+  let prev = null, offset = 0, unlocked = false, rejoining = false;
 
   // token anônimo por aparelho (evita voto duplicado)
   function makeToken() {
@@ -118,21 +118,30 @@
     inp.onkeydown = e => { if (e.key === 'Enter') submit(); };
   }
 
+  // retorna 'ok' | 'banned' | 'error'
   async function join(value, btn) {
     const v = value.trim();
-    if (v.length < 2) { document.getElementById('er').textContent = 'At least 2 letters, please.'; return; }
+    if (v.length < 2) { const er = document.getElementById('er'); if (er) er.textContent = 'At least 2 letters, please.'; return 'error'; }
     if (btn) btn.disabled = true;
     try {
       const r = await fetch(API, { method: 'POST', body: new URLSearchParams({ action: 'join', token, nick: v }) });
       const j = await r.json();
+      if (!j.ok && j.error === 'banned') {
+        if (btn) btn.disabled = false;
+        nick = ''; try { localStorage.removeItem('vote_nick'); } catch (e) {}
+        if (btn) { SFX.play('error'); document.getElementById('er').textContent = 'This nickname is not allowed. Choose another one.'; }
+        return 'banned';
+      }
       if (!j.ok) throw new Error();
       if (btn) { unlock(); SFX.play('join'); buzz(60); } else if (!unlocked) tap.hidden = false;
       nick = j.nick; joinedOnce = true; editing = false;
       try { localStorage.setItem('vote_nick', nick); } catch (e) {}
       showWho(); lastKey = ''; poll_();
+      return 'ok';
     } catch (e) {
       if (btn) btn.disabled = false;
       const er = document.getElementById('er'); if (er) er.textContent = 'Connection error. Try again.';
+      return 'error';
     }
   }
 
@@ -201,11 +210,20 @@
   async function poll_() {
     try {
       const r = await fetch(API + '?action=state&token=' + token + '&t=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return;                                   // falha momentânea da API: ignora e tenta de novo
       const s = await r.json();
+      if (!s || typeof s !== 'object' || !('active' in s)) return;
       lastState = s;
-      if (s.nick === null || s.nick === undefined) {          // servidor não conhece este aparelho
-        if (nick && !joinedOnce) { joinedOnce = true; await join(nick); return; }   // volta sozinho com o apelido salvo
-        if (!editing) joinForm(joinedOnce ? 'Please enter your nickname again.' : '');
+      if (s.nick === null) {                              // servidor não conhece este aparelho
+        if (editing) return;
+        if (nick && !rejoining) {                         // volta sozinho com o apelido salvo
+          rejoining = true;
+          const res = await join(nick);
+          rejoining = false;
+          if (res === 'banned') joinForm('Your nickname was removed. Choose another one.');
+          return;                                         // em erro de conexão, tenta de novo no próximo ciclo
+        }
+        if (!nick) joinForm('');
         return;
       }
       joinedOnce = true;

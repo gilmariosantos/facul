@@ -101,7 +101,9 @@ try {
             if (mb_strlen($nick) < 2) {
                 out(['ok' => false, 'error' => 'nick'], 400);
             }
-            st_join($token, $nick);
+            if (!st_join($token, $nick)) {
+                out(['ok' => false, 'error' => 'banned'], 409);
+            }
             out(['ok' => true, 'nick' => $nick]);
 
         // Voto da plateia
