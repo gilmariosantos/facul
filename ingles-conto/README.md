@@ -13,7 +13,7 @@ Conto curto com votação ao vivo por QR code — Produção e Compreensão Oral
   O `config.php` não vai para o GitHub (está no `.gitignore`).
 - O endereço da API fica em `config.js`.
 
-Apelidos: ao escanear o QR code, cada aluno digita um apelido. Os apelidos aparecem ao vivo no slide do QR code (clique num apelido para remover) e, depois de apertar R, aparece quem votou em cada opção.
+Apelidos: ao escanear o QR code, cada aluno digita um apelido. **Zerar votos** começa uma partida nova: todos os celulares saem e pedem o apelido de novo. Os apelidos aparecem ao vivo no slide do QR code (clique num apelido para remover) e, depois de apertar R, aparece quem votou em cada opção.
 
 Quiz e ranking:
 - Perguntas e respostas certas ficam em `hostinger-api/polls.php` (`'correct'` = índice da resposta certa; sem `'correct'` = pergunta de opinião, não vale ponto).

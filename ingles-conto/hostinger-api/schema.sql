@@ -6,7 +6,8 @@ CREATE TABLE IF NOT EXISTS conto_state (
   active VARCHAR(20) NULL,
   is_open TINYINT(1) NOT NULL DEFAULT 0,
   reveal TINYINT(1) NOT NULL DEFAULT 0,
-  ends_at BIGINT NULL
+  ends_at BIGINT NULL,
+  round_id VARCHAR(16) NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS conto_votes (

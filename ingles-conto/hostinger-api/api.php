@@ -47,7 +47,7 @@ try {
             $token = (string)($_GET['token'] ?? '');
             $s     = st_get();
             $res   = ['active' => $s['active'], 'open' => $s['open'], 'reveal' => $s['reveal'],
-                      'endsAt' => $s['ends_at'], 'now' => now_ms()];
+                      'endsAt' => $s['ends_at'], 'now' => now_ms(), 'round' => $s['round']];
             $pres  = is_presenter();
             if ($token !== '') {
                 $res['nick'] = st_nick($token);   // null = precisa (re)entrar com apelido
@@ -104,7 +104,7 @@ try {
             if (!st_join($token, $nick)) {
                 out(['ok' => false, 'error' => 'banned'], 409);
             }
-            out(['ok' => true, 'nick' => $nick]);
+            out(['ok' => true, 'nick' => $nick, 'round' => st_get()['round']]);
 
         // Voto da plateia
         case 'vote':

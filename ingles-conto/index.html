@@ -85,7 +85,8 @@
   try { token = localStorage.getItem('vote_token'); if (!token) { token = makeToken(); localStorage.setItem('vote_token', token); } }
   catch (e) { token = makeToken(); }
 
-  try { nick = localStorage.getItem('vote_nick') || ''; } catch (e) {}
+  let round = '';
+  try { nick = localStorage.getItem('vote_nick') || ''; round = localStorage.getItem('vote_round') || ''; } catch (e) {}
   const who = document.getElementById('who');
   const tap = document.getElementById('tap'), muteBtn = document.getElementById('mute');
   const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
@@ -135,7 +136,8 @@
       if (!j.ok) throw new Error();
       if (btn) { unlock(); SFX.play('join'); buzz(60); } else if (!unlocked) tap.hidden = false;
       nick = j.nick; joinedOnce = true; editing = false;
-      try { localStorage.setItem('vote_nick', nick); } catch (e) {}
+      if (j.round) round = j.round;
+      try { localStorage.setItem('vote_nick', nick); localStorage.setItem('vote_round', round); } catch (e) {}
       showWho(); lastKey = ''; poll_();
       return 'ok';
     } catch (e) {
@@ -214,6 +216,14 @@
       const s = await r.json();
       if (!s || typeof s !== 'object' || !('active' in s)) return;
       lastState = s;
+      if (s.round && round && s.round !== round) {        // o apresentador zerou: nova partida, todos saem
+        round = s.round; nick = ''; prev = null; lastKey = '';
+        try { localStorage.removeItem('vote_nick'); localStorage.setItem('vote_round', round); } catch (e) {}
+        SFX.play('question'); buzz([80, 60, 80]);
+        joinForm('New game! Enter your nickname to play. 🎮');
+        return;
+      }
+      if (s.round && !round) { round = s.round; try { localStorage.setItem('vote_round', round); } catch (e) {} }
       if (s.nick === null) {                              // servidor não conhece este aparelho
         if (editing) return;
         if (nick && !rejoining) {                         // volta sozinho com o apelido salvo

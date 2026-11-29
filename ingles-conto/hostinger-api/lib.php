@@ -42,6 +42,12 @@ function use_db(): bool
     return DB_NAME !== '';
 }
 
+/** Identificador da partida: muda a cada Zerar votos (os celulares saem e pedem o apelido de novo). */
+function new_round(): string
+{
+    return bin2hex(random_bytes(6));
+}
+
 function now_ms(): int
 {
     return (int)floor(microtime(true) * 1000);
@@ -58,7 +64,7 @@ function db(): PDO
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     ]);
     // cria/atualiza as tabelas só uma vez (marca um arquivo em data/ para não repetir a cada consulta)
-    $flag = __DIR__ . '/data/.schema-v4';
+    $flag = __DIR__ . '/data/.schema-v5';
     if (is_file($flag)) {
         return $pdo;
     }
@@ -93,10 +99,14 @@ function db(): PDO
     if (!$pdo->query("SHOW COLUMNS FROM conto_state LIKE 'ends_at'")->fetch()) {
         $pdo->exec('ALTER TABLE conto_state ADD COLUMN ends_at BIGINT NULL');
     }
+    if (!$pdo->query("SHOW COLUMNS FROM conto_state LIKE 'round_id'")->fetch()) {
+        $pdo->exec('ALTER TABLE conto_state ADD COLUMN round_id VARCHAR(16) NULL');
+    }
     if (!$pdo->query("SHOW COLUMNS FROM conto_votes LIKE 'voted_ms'")->fetch()) {
         $pdo->exec('ALTER TABLE conto_votes ADD COLUMN voted_ms BIGINT NULL AFTER opt');
     }
     $pdo->exec("INSERT IGNORE INTO conto_state (id) VALUES (1)");
+    $pdo->prepare("UPDATE conto_state SET round_id = ? WHERE id = 1 AND round_id IS NULL")->execute([new_round()]);
     if (!is_dir(dirname($flag))) {
         @mkdir(dirname($flag), 0775, true);
     }
@@ -111,7 +121,7 @@ function json_default(): array
     foreach (polls() as $id => $_) {
         $votes[$id] = [];
     }
-    return ['active' => null, 'open' => false, 'reveal' => false, 'ends_at' => null,
+    return ['active' => null, 'open' => false, 'reveal' => false, 'ends_at' => null, 'round' => new_round(),
             'votes' => $votes, 'people' => [], 'timing' => [], 'banned' => []];
 }
 
@@ -159,12 +169,15 @@ function jv_ms($v): ?int  { return is_array($v) ? ($v['ms'] ?? null) : null; }
 function st_get(): array
 {
     if (use_db()) {
-        $r = db()->query('SELECT active, is_open, reveal, ends_at FROM conto_state WHERE id = 1')->fetch();
+        $r = db()->query('SELECT active, is_open, reveal, ends_at, round_id FROM conto_state WHERE id = 1')->fetch();
         return ['active' => $r['active'], 'open' => (bool)$r['is_open'], 'reveal' => (bool)$r['reveal'],
-                'ends_at' => $r['ends_at'] !== null ? (int)$r['ends_at'] : null];
+                'ends_at' => $r['ends_at'] !== null ? (int)$r['ends_at'] : null, 'round' => (string)$r['round_id']];
     }
-    return with_json(fn(array &$s) => ['active' => $s['active'], 'open' => $s['open'], 'reveal' => $s['reveal'],
-                                        'ends_at' => $s['ends_at'] ?? null]);
+    return with_json(function (array &$s) {
+        $s['round'] ??= new_round();
+        return ['active' => $s['active'], 'open' => $s['open'], 'reveal' => $s['reveal'],
+                'ends_at' => $s['ends_at'] ?? null, 'round' => $s['round']];
+    }, true);
 }
 
 /** Todos os votos de uma pergunta: [token => ['o' => opção, 'ms' => ?hora]] */
@@ -292,7 +305,7 @@ function st_control(string $cmd, string $poll, int $secs = 0): void
                 $pdo->exec('DELETE FROM conto_people');
                 $pdo->exec('DELETE FROM conto_polls');
                 $pdo->exec('DELETE FROM conto_banned');
-                $pdo->exec('UPDATE conto_state SET active = NULL, is_open = 0, reveal = 0, ends_at = NULL WHERE id = 1');
+                $pdo->prepare('UPDATE conto_state SET active = NULL, is_open = 0, reveal = 0, ends_at = NULL, round_id = ? WHERE id = 1')->execute([new_round()]);
                 break;
         }
         return;
