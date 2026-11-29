@@ -1,0 +1,89 @@
+<?php
+declare(strict_types=1);
+
+require __DIR__ . '/lib.php';
+
+/* ---------- CORS: libera o GitHub Pages ---------- */
+$origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+if (ALLOWED_ORIGIN === '*') {
+    header('Access-Control-Allow-Origin: *');
+} elseif ($origin !== '' && rtrim($origin, '/') === rtrim(ALLOWED_ORIGIN, '/')) {
+    header('Access-Control-Allow-Origin: ' . $origin);
+    header('Vary: Origin');
+}
+header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
+header('Access-Control-Allow-Headers: Content-Type');
+header('Access-Control-Max-Age: 86400');
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
+    http_response_code(204);
+    exit;
+}
+
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, no-cache, must-revalidate');
+
+function out(array $data, int $code = 200): never
+{
+    http_response_code($code);
+    echo json_encode($data, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+$action = (string)($_GET['action'] ?? $_POST['action'] ?? 'state');
+
+try {
+    switch ($action) {
+
+        // Perguntas (o apresentador carrega ao abrir)
+        case 'config':
+            out(['ok' => true, 'polls' => POLLS, 'storage' => use_db() ? 'mysql' : 'json']);
+
+        // Confere a senha do apresentador
+        case 'auth':
+            out(['ok' => is_presenter()], is_presenter() ? 200 : 403);
+
+        // Estado atual (plateia e apresentador consultam a cada 1,5–2 s)
+        case 'state':
+            $token = (string)($_GET['token'] ?? '');
+            $s     = st_get();
+            $res   = ['active' => $s['active'], 'open' => $s['open'], 'reveal' => $s['reveal']];
+            if ($s['active'] !== null && isset(POLLS[$s['active']])) {
+                $info          = st_poll_info($s['active'], $token);
+                $res['poll']   = POLLS[$s['active']];
+                $res['total']  = $info['total'];
+                $res['myVote'] = $info['mine'];
+                if (is_presenter() || $s['reveal']) {
+                    $res['counts'] = $info['counts'];
+                }
+            }
+            out($res);
+
+        // Voto da plateia
+        case 'vote':
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+                out(['ok' => false, 'error' => 'method'], 405);
+            }
+            $token  = (string)($_POST['token'] ?? '');
+            $poll   = (string)($_POST['poll'] ?? '');
+            $option = filter_var($_POST['option'] ?? null, FILTER_VALIDATE_INT);
+            if (!preg_match('/^[a-zA-Z0-9]{16,64}$/', $token) || !isset(POLLS[$poll])
+                || $option === false || $option < 0 || $option >= count(POLLS[$poll]['options'])) {
+                out(['ok' => false, 'error' => 'invalid'], 400);
+            }
+            $ok = st_vote($poll, $token, $option);
+            out($ok ? ['ok' => true] : ['ok' => false, 'error' => 'closed'], $ok ? 200 : 409);
+
+        // Controles do apresentador
+        case 'control':
+            if (!is_presenter()) {
+                out(['ok' => false, 'error' => 'forbidden'], 403);
+            }
+            st_control((string)($_POST['cmd'] ?? ''), (string)($_POST['poll'] ?? ''));
+            out(['ok' => true]);
+
+        default:
+            out(['ok' => false, 'error' => 'unknown action'], 400);
+    }
+} catch (Throwable $e) {
+    out(['ok' => false, 'error' => 'server', 'detail' => $e->getMessage()], 500);
+}

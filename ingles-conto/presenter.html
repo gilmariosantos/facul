@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Presenter</title>
+<script src="config.js"></script>
+<script src="qrcode.js"></script>
+<style>
+  :root { --bg:#0f1830; --panel:#14213d; --text:#f5f5f5; --muted:#a9b4cc; --accent:#fca311; --red:#e63946; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:#000; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--text); overflow:hidden; }
+  #stage { position:absolute; left:50%; top:50%; width:1600px; height:900px; transform-origin:center; background:var(--bg); overflow:hidden; }
+  .slide { position:absolute; inset:0; padding:56px 80px; display:flex; flex-direction:column; animation:fade .35s ease; }
+  @keyframes fade { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:none; } }
+  .tag { font-size:22px; letter-spacing:.2em; color:var(--accent); text-transform:uppercase; font-weight:700; }
+  h1 { font-size:84px; margin:10px 0; line-height:1.05; }
+  h2 { font-size:54px; margin:8px 0 24px; line-height:1.15; }
+  /* capa */
+  .cover { justify-content:center; align-items:center; text-align:center; background:radial-gradient(circle at 50% 30%, #23386b, var(--bg) 70%); }
+  .cover h1 { color:var(--accent); font-size:104px; letter-spacing:.03em; }
+  .cover .meta { font-size:28px; line-height:1.7; color:var(--muted); margin-top:26px; }
+  .cover .meta b { color:var(--text); }
+  /* QR */
+  .join { flex-direction:row; align-items:center; gap:80px; justify-content:center; }
+  .join #qr { background:#fff; padding:26px; border-radius:24px; line-height:0; }
+  .join h1 { font-size:72px; }
+  .join .info { max-width:640px; }
+  .join .url { font-size:30px; color:var(--accent); word-break:break-all; margin-top:18px; }
+  .join .count { font-size:28px; color:var(--muted); margin-top:30px; }
+  /* cenas */
+  .scene { padding:40px 70px 44px; }
+  .scene .art { flex:1; display:flex; justify-content:center; align-items:center; min-height:0; }
+  .scene .art svg { height:600px; width:auto; border-radius:22px; box-shadow:0 14px 40px rgba(0,0,0,.45); }
+  .scene .txt { font-size:38px; line-height:1.4; margin-top:22px; text-align:center; }
+  .scene .txt q { color:var(--accent); quotes:"“" "”"; }
+  /* votação */
+  .poll .opts { margin-top:10px; display:flex; flex-direction:column; gap:26px; }
+  .poll .row .lbl { display:flex; justify-content:space-between; font-size:38px; margin-bottom:10px; }
+  .poll .row .bar { height:42px; background:#22335c; border-radius:14px; overflow:hidden; }
+  .poll .row .bar span { display:block; height:100%; width:0; background:var(--accent); border-radius:14px; transition:width .9s cubic-bezier(.2,.8,.2,1); }
+  .poll .row.win .lbl { color:var(--accent); font-weight:800; }
+  .poll .foot { margin-top:auto; display:flex; justify-content:space-between; align-items:center; font-size:28px; color:var(--muted); }
+  .poll .mini { display:flex; align-items:center; gap:18px; }
+  .poll .mini #qrmini { background:#fff; padding:6px; border-radius:10px; line-height:0; }
+  .live { color:#2ecc71; }
+  /* análise */
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:34px; margin-top:16px; align-content:start; }
+  .box { background:#1b2b52; border-radius:22px; padding:30px 38px 34px; border-top:8px solid var(--accent); }
+  .box .q { font-size:50px; font-weight:800; color:var(--accent); }
+  .box .q small { font-size:28px; color:var(--muted); font-weight:500; margin-left:10px; }
+  .box .a { font-size:36px; line-height:1.45; margin-top:16px; }
+  .box.full { grid-column:1 / -1; }
+  .end { justify-content:center; align-items:center; text-align:center; }
+  .end h1 { font-size:130px; color:var(--accent); }
+  .end p { font-size:36px; color:var(--muted); }
+  /* barra do apresentador */
+  #bar { position:fixed; left:0; right:0; bottom:0; display:flex; gap:8px; align-items:center; padding:8px 12px;
+         background:rgba(0,0,0,.75); font-size:14px; opacity:0; transition:.2s; z-index:9; }
+  #bar:hover { opacity:1; }
+  #bar button { background:#333; color:#fff; border:0; padding:7px 12px; border-radius:8px; cursor:pointer; }
+  #bar button.hl { background:var(--accent); color:#000; font-weight:700; }
+  #bar .sp { flex:1; }
+  #num { position:fixed; right:16px; top:12px; color:#556; font-size:14px; z-index:9; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="num"></div>
+<div id="bar">
+  <button id="bPrev">◀ Voltar</button><button id="bNext">Avançar ▶</button>
+  <button id="bReveal" class="hl">Mostrar resultado (R)</button><button id="bOpen">Reabrir votação (O)</button>
+  <span class="sp"></span>
+  <span>Teclas: ← → espaço · R resultado · O reabrir · F tela cheia</span>
+  <button id="bReset">Zerar votos</button>
+</div>
+
+<script>
+const PARAMS = new URLSearchParams(location.search);
+let KEY = PARAMS.get('key') || '';
+try { if (!KEY) KEY = sessionStorage.getItem('pkey') || ''; } catch (e) {}
+const CFG = { key: '', join: window.APP.JOIN_URL || new URL('./', location.href).href, cover: window.APP.COVER, polls: {} };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ================= ILUSTRAÇÕES (SVG) ================= */
+const SKIN = '#c68642';
+function face(type) {
+  const eyes = type === 'tired'
+    ? '<path d="M-10,-118 h7 M3,-118 h7" stroke="#222" stroke-width="3"/>'
+    : '<circle cx="-7" cy="-118" r="3" fill="#222"/><circle cx="7" cy="-118" r="3" fill="#222"/>';
+  const mouth = {
+    happy: '<path d="M-8,-106 Q0,-98 8,-106" stroke="#222" stroke-width="3" fill="none"/>',
+    shock: '<ellipse cx="0" cy="-104" rx="5" ry="7" fill="#222"/>',
+    flat:  '<path d="M-7,-105 h14" stroke="#222" stroke-width="3"/>',
+    tired: '<path d="M-6,-104 Q0,-108 6,-104" stroke="#222" stroke-width="3" fill="none"/>',
+  }[type] || '<path d="M-7,-105 h14" stroke="#222" stroke-width="3"/>';
+  return eyes + mouth;
+}
+function person(x, y, o = {}) {
+  const s = o.s || 1, sh = o.shirt || '#e63946', pa = o.pants || '#2c3e50';
+  const arms = {
+    down:  ['M-20,-82 L-28,-46', 'M20,-82 L28,-46'],
+    up:    ['M-20,-84 L-40,-128', 'M20,-84 L40,-128'],
+    phone: ['M-20,-82 L-28,-46', 'M20,-82 L28,-104 L16,-114'],
+    wave:  ['M-20,-82 L-28,-46', 'M20,-84 L44,-130'],
+    light: ['M-20,-82 L-28,-46', 'M20,-82 L46,-78'],
+  }[o.arms || 'down'];
+  let extra = '';
+  if (o.arms === 'phone') extra += '<rect x="9" y="-132" width="13" height="22" rx="3" fill="#111" stroke="#9ab" stroke-width="2"/>';
+  if (o.arms === 'light') extra += '<rect x="44" y="-86" width="10" height="16" rx="2" fill="#111"/><polygon points="54,-80 230,-150 230,-10" fill="#ffe66d" opacity=".28"/>';
+  if (o.cap) extra += '<path d="M-21,-124 Q0,-150 21,-124 Z" fill="#1d3557"/><rect x="-21" y="-127" width="36" height="6" rx="2" fill="#1d3557"/>';
+  if (o.bag) extra += '<rect x="-34" y="-94" width="16" height="40" rx="6" fill="#6d4c41"/>';
+  if (o.sweat) extra += '<path d="M22,-132 q6,10 0,14 q-6,-4 0,-14z" fill="#8ecae6"/>';
+  return `<g transform="translate(${x},${y}) scale(${s})">
+    <rect x="-15" y="-50" width="12" height="50" rx="5" fill="${pa}"/><rect x="3" y="-50" width="12" height="50" rx="5" fill="${pa}"/>
+    <path d="${arms[0]}" stroke="${sh}" stroke-width="11" stroke-linecap="round" fill="none"/>
+    <path d="${arms[1]}" stroke="${sh}" stroke-width="11" stroke-linecap="round" fill="none"/>
+    <rect x="-22" y="-96" width="44" height="52" rx="15" fill="${sh}"/>
+    <circle cx="0" cy="-116" r="21" fill="${o.skin || SKIN}"/>
+    <path d="M-21,-120 Q-18,-140 0,-139 Q18,-140 21,-120 Q12,-130 0,-130 Q-12,-130 -21,-120z" fill="${o.hair || '#2b1d14'}"/>
+    ${face(o.face)}${extra}</g>`;
+}
+function bubble(x, y, w, h, text, tail = 'left', size = 22) {
+  const tx = tail === 'left' ? x + 30 : x + w - 30;
+  const lines = text.split('\n');
+  const t = lines.map((l, i) => `<tspan x="${x + w / 2}" dy="${i ? size * 1.25 : 0}">${esc(l)}</tspan>`).join('');
+  const ty = y + h / 2 - (lines.length - 1) * size * 0.62 + size * 0.35;
+  return `<g><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="18" fill="#fff"/>
+    <polygon points="${tx - 12},${y + h - 2} ${tx + 12},${y + h - 2} ${tx + (tail === 'left' ? -10 : 10)},${y + h + 26}" fill="#fff"/>
+    <text x="${x + w / 2}" y="${ty}" text-anchor="middle" font-size="${size}" font-weight="700" fill="#14213d" font-family="system-ui,sans-serif">${t}</text></g>`;
+}
+function tree(x, y) {
+  return `<g><rect x="${x - 12}" y="${y - 120}" width="24" height="120" fill="#5d4037"/>
+    <circle cx="${x}" cy="${y - 160}" r="70" fill="#1b5e20"/><circle cx="${x - 55}" cy="${y - 125}" r="45" fill="#2e7d32"/>
+    <circle cx="${x + 55}" cy="${y - 125}" r="45" fill="#2e7d32"/></g>`;
+}
+function phoneBig(x, y, inner) {
+  return `<g transform="translate(${x},${y})"><rect width="190" height="330" rx="26" fill="#111" stroke="#555" stroke-width="4"/>
+    <rect x="12" y="34" width="166" height="262" rx="10" fill="#f1faee"/>${inner}</g>`;
+}
+function car(x, y) {
+  return `<g transform="translate(${x},${y})"><rect x="0" y="-60" width="230" height="50" rx="16" fill="#457b9d"/>
+    <path d="M40,-60 L70,-100 H160 L190,-60z" fill="#457b9d"/><path d="M78,-94 H118 V-64 H58z M126,-94 H156 L178,-64 H126z" fill="#a8dadc"/>
+    <circle cx="55" cy="-10" r="22" fill="#222"/><circle cx="175" cy="-10" r="22" fill="#222"/>
+    <circle cx="226" cy="-44" r="7" fill="#ffe66d"/></g>`;
+}
+function moto(x, y, s = 1) {
+  return `<g transform="translate(${x},${y}) scale(${s})"><circle cx="-50" cy="-24" r="24" fill="none" stroke="#222" stroke-width="9"/>
+    <circle cx="50" cy="-24" r="24" fill="none" stroke="#222" stroke-width="9"/>
+    <path d="M-50,-24 L-10,-60 H30 L50,-24" stroke="#c1121f" stroke-width="12" fill="none" stroke-linejoin="round"/>
+    <rect x="-28" y="-74" width="44" height="14" rx="6" fill="#111"/><path d="M30,-60 L38,-90 H52" stroke="#333" stroke-width="7" fill="none"/></g>`;
+}
+function night(inner, ground = '#2f3e46') {
+  const stars = [[90,60],[260,40],[420,90],[640,50],[700,130],[150,150],[540,140],[330,170]]
+    .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.4" fill="#fff" opacity=".8"/>`).join('');
+  return `<svg viewBox="0 0 800 500" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b132b"/><stop offset="1" stop-color="#1c2541"/></linearGradient></defs>
+    <rect width="800" height="500" fill="url(#sky)"/>${stars}<circle cx="700" cy="70" r="34" fill="#fdf0d5"/><circle cx="714" cy="62" r="30" fill="#1a2340"/>
+    <rect y="390" width="800" height="110" fill="${ground}"/>${inner}</svg>`;
+}
+
+const ART = {
+  s1: () => night(`<rect x="40" y="170" width="330" height="220" fill="#3a506b"/>
+      ${[0,1,2].map(r => [0,1,2,3].map(c => `<rect x="${65 + c * 75}" y="${195 + r * 55}" width="50" height="34" fill="#ffd166" opacity="${(r + c) % 3 ? .95 : .4}"/>`).join('')).join('')}
+      <rect x="160" y="340" width="70" height="50" fill="#1c2541"/><text x="205" y="160" font-size="36" font-weight="800" fill="#fca311" text-anchor="middle" font-family="system-ui">UFT</text>
+      ${person(560, 440, { face: 'tired', bag: true })}
+      <text x="610" y="270" font-size="34" fill="#a9b4cc" font-family="system-ui" font-weight="700">z z z</text>
+      ${bubble(520, 120, 180, 70, '10:30 p.m.', 'left', 30)}`),
+  s2: () => night(`<path d="M380,395 v95 M560,395 v95 M200,395 v95" stroke="#e9ecef" stroke-width="6"/>
+      ${tree(470, 395)}
+      <text x="470" y="470" font-size="90" font-weight="900" fill="#fca311" text-anchor="middle" font-family="system-ui">?</text>
+      ${person(170, 445, { face: 'shock', arms: 'up' })}
+      ${bubble(40, 170, 240, 76, 'Where is my\nmotorbike?!', 'right', 24)}`),
+  s3: () => night(`<rect x="580" y="250" width="190" height="140" fill="#3a506b"/><rect x="580" y="250" width="190" height="34" fill="#1d3557"/>
+      <text x="675" y="274" font-size="20" font-weight="800" fill="#fff" text-anchor="middle" font-family="system-ui">SECURITY</text><rect x="605" y="300" width="140" height="56" fill="#ffd166"/>
+      ${person(250, 450, { face: 'shock', arms: 'up' })}
+      ${person(480, 450, { face: 'flat', cap: true, shirt: '#1d3557' })}
+      ${bubble(40, 120, 300, 90, 'Someone stole\nmy motorbike!', 'right', 26)}
+      ${bubble(390, 140, 260, 80, 'Hmm… a red one?', 'left', 26)}`),
+  s4: () => night(`${person(110, 455, { arms: 'light', shirt: '#2a9d8f', s: .85, face: 'flat' })}
+      ${person(260, 470, { arms: 'light', shirt: '#e9c46a', s: .8, face: 'flat', hair: '#7f5539' })}
+      ${person(150, 400, { arms: 'light', shirt: '#f4a261', s: .7, face: 'flat' })}
+      ${person(360, 420, { arms: 'light', shirt: '#9b5de5', s: .75, face: 'flat', hair: '#000' })}
+      <rect x="420" y="330" width="70" height="60" rx="6" fill="#495057"/><text x="455" y="368" font-size="16" fill="#fff" text-anchor="middle" font-family="system-ui">TRASH</text>
+      ${phoneBig(560, 90, `<text x="95" y="66" font-size="17" font-weight="800" text-anchor="middle" fill="#14213d" font-family="system-ui">CLASS GROUP</text>
+        <rect x="24" y="84" width="142" height="54" rx="10" fill="#e63946"/><text x="95" y="108" font-size="15" font-weight="800" text-anchor="middle" fill="#fff" font-family="system-ui">URGENT!!!</text>
+        <text x="95" y="128" font-size="13" text-anchor="middle" fill="#fff" font-family="system-ui">motorbike stolen!</text>
+        <text x="95" y="190" font-size="46" font-weight="900" text-anchor="middle" fill="#14213d" font-family="system-ui">47</text>
+        <text x="95" y="214" font-size="16" text-anchor="middle" fill="#14213d" font-family="system-ui">new messages</text>
+        <text x="95" y="252" font-size="16" text-anchor="middle" fill="#457b9d" font-family="system-ui">12 audios + 1 meme</text>`)}`),
+  s5: () => night(`${person(300, 455, { arms: 'phone', face: 'flat', s: 1.15 })}
+      ${bubble(60, 110, 330, 86, "That's it.\nI'm calling the police!", 'right', 26)}
+      ${phoneBig(520, 70, `<text x="95" y="90" font-size="20" text-anchor="middle" fill="#6c757d" font-family="system-ui">Calling…</text>
+        <text x="95" y="160" font-size="64" font-weight="900" text-anchor="middle" fill="#14213d" font-family="system-ui">190</text>
+        <circle cx="95" cy="240" r="32" fill="#2ecc71"/><path d="M83,232 q12,22 26,18" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round"/>`)}`),
+  s6: () => night(`<rect x="20" y="230" width="20" height="160" fill="#adb5bd"/><rect x="250" y="230" width="20" height="160" fill="#adb5bd"/>
+      <path d="M40,250 H250 M40,300 H250 M40,350 H250" stroke="#adb5bd" stroke-width="6"/>
+      ${car(30, 470)}
+      <text x="150" y="190" font-size="40" font-weight="900" fill="#fca311" text-anchor="middle" font-family="system-ui">BEEP! BEEP!</text>
+      ${person(430, 455, { arms: 'phone', face: 'shock', s: 1.1 })}
+      ${phoneBig(570, 70, `<text x="95" y="96" font-size="58" text-anchor="middle" font-family="system-ui">❤️</text>
+        <text x="95" y="150" font-size="24" font-weight="800" text-anchor="middle" fill="#14213d" font-family="system-ui">Honey</text>
+        <text x="95" y="178" font-size="17" text-anchor="middle" fill="#6c757d" font-family="system-ui">calling…</text>
+        <circle cx="95" cy="244" r="32" fill="#2ecc71"/>`)}`),
+  s7: () => night(`${['#2a9d8f','#e9c46a','#f4a261','#9b5de5','#ef476f'].map((c, i) => person(70 + i * 95, 455, { shirt: c, s: .78, face: 'flat', hair: i % 2 ? '#7f5539' : '#2b1d14' })).join('')}
+      ${person(560, 455, { cap: true, shirt: '#1d3557', s: .85, face: 'flat' })}
+      <text x="300" y="250" font-size="60" font-weight="900" fill="#a9b4cc" text-anchor="middle" font-family="system-ui">. . .</text>
+      ${person(700, 460, { face: 'flat', sweat: true, s: 1.05 })}
+      ${bubble(520, 110, 260, 90, 'Well…\nI found my motorbike.', 'right', 22)}`),
+  s8: () => night(`<rect x="70" y="80" width="660" height="90" rx="20" fill="#e63946"/>
+      <text x="400" y="142" font-size="50" font-weight="900" fill="#fff" text-anchor="middle" font-family="system-ui" letter-spacing="4">MARCOS “RED BIZ”</text>
+      ${person(230, 455, { cap: true, shirt: '#1d3557', arms: 'wave', face: 'happy', s: 1.05 })}
+      ${bubble(260, 200, 300, 80, 'How did you\ncome today?', 'left', 24)}
+      ${person(600, 455, { face: 'flat', sweat: true, bag: true, s: 1.05 })}
+      ${moto(470, 470, .7)}`),
+};
+
+/* ================= SLIDES ================= */
+const SLIDES = [
+  { type: 'cover' },
+  { type: 'join' },
+  { type: 'scene', art: 's1', tag: 'Scene 1', text: 'Monday, 10:30 p.m. The English class finished. Marcos was <b>tired</b> and <b>hungry</b>. He walked to the UFT parking lot to get his motorbike.' },
+  { type: 'scene', art: 's2', tag: 'Scene 2', text: 'He went to his usual spot under the big tree… but the motorbike <b>wasn’t there</b>! He looked again. Nothing!' },
+  { type: 'scene', art: 's3', tag: 'Scene 3', text: 'He ran to the security guard. <q>Someone stole my motorbike! A red Biz!</q> <q>Hmm… I didn’t see any red motorbikes tonight.</q>' },
+  { type: 'scene', art: 's4', tag: 'Scene 4', text: '<b>Eight</b> classmates looked for it with their phone lights. In two minutes, the class group had <b>47 messages</b>, 12 audios and one meme.' },
+  { type: 'scene', art: 's5', tag: 'Scene 5', text: 'After <b>twenty minutes</b>, Marcos took his phone, very serious. <q>That’s it. I’m calling the police!</q>' },
+  { type: 'poll', poll: 'q1' },
+  { type: 'scene', art: 's6', tag: 'Scene 6', text: 'But his phone rang. It was his wife: <q>Honey, I’m at the gate! Did you forget? I brought you by car today! Your motorbike is at the mechanic’s!</q>' },
+  { type: 'scene', art: 's7', tag: 'Scene 7', text: 'Eight classmates looked at Marcos. The guard looked at Marcos. Silence. <q>Well… I found my motorbike.</q>' },
+  { type: 'scene', art: 's8', tag: 'Scene 8', text: 'Next week, the guard waved: <q>Hey, Marcos! How did you come today?</q> And Marcos had a new nickname: <b>“Red Biz”</b>.' },
+  { type: 'poll', poll: 'q2' },
+  { type: 'grid', tag: 'Story analysis', title: 'When? Where?', boxes: [
+      { q: 'WHEN?', s: 'Quando', a: 'On a Monday night, at 10:30 p.m., after the English class.' },
+      { q: 'WHERE?', s: 'Onde', a: 'In the parking lot of UFT, in Porto Nacional, Tocantins.' } ] },
+  { type: 'grid', tag: 'Story analysis', title: 'Which? How?', boxes: [
+      { q: 'WHICH?', s: 'Qual', a: 'Which motorbike? A red Biz… that wasn’t there!' },
+      { q: 'HOW?', s: 'Como', a: 'The classmates looked for it with their phone lights. The class group went crazy.' } ] },
+  { type: 'grid', tag: 'Story analysis', title: 'How many? How much?', boxes: [
+      { q: 'HOW MANY?', s: 'Contáveis', a: 'How many classmates helped? <b>Eight</b>.<br>How many messages? <b>47</b> (and 12 audios).' },
+      { q: 'HOW MUCH?', s: 'Incontáveis', a: 'How much time did they look for it? <b>Twenty minutes</b>.<br>How much stress? <b>A lot!</b>' } ] },
+  { type: 'grid', tag: 'Story analysis', title: 'Why?', boxes: [
+      { q: 'WHY?', s: 'Por quê', a: 'He was so tired that he forgot: his wife brought him by car, and his motorbike was at the mechanic’s.' },
+      { q: 'THE IRONY', s: 'A ironia', a: 'He almost called the police for a motorbike that was never there!' },
+      { q: 'THE LESSON', s: 'A lição', a: 'When we are tired and in a hurry, we forget the obvious. Breathe… and check before you panic! 😅', full: true } ] },
+  { type: 'end' },
+];
+
+/* ================= MOTOR DA APRESENTAÇÃO ================= */
+const stage = document.getElementById('stage');
+let idx = 0, state = {}, pollTimer = null;
+try { idx = Math.min(+sessionStorage.getItem('slide') || 0, SLIDES.length - 1); } catch (e) {}
+
+function fit() {
+  const s = Math.min(innerWidth / 1600, innerHeight / 900);
+  stage.style.transform = `translate(-50%,-50%) scale(${s})`;
+}
+addEventListener('resize', fit); fit();
+
+async function api(params, method = 'GET') {
+  params.key = CFG.key;
+  const qs = new URLSearchParams(params);
+  const r = method === 'GET'
+    ? await fetch(window.APP.API_URL + '?' + qs + '&t=' + Date.now(), { cache: 'no-store' })
+    : await fetch(window.APP.API_URL, { method: 'POST', body: qs });
+  return r.json();
+}
+const control = (cmd, poll = '') => api({ action: 'control', cmd, poll }, 'POST');
+
+function qr(el, size) {
+  try {
+    const q = qrcode(0, 'M'); q.addData(CFG.join); q.make();
+    const n = q.getModuleCount(), cell = Math.max(1, Math.floor(size / (n + 2)));
+    el.innerHTML = q.createSvgTag(cell, cell);
+    const svg = el.querySelector('svg'); svg.setAttribute('width', size); svg.setAttribute('height', size);
+  } catch (e) { el.innerHTML = '<div style="color:#000;font-size:22px;width:' + size + 'px;word-break:break-all">' + esc(CFG.join) + '</div>'; }
+}
+
+function render() {
+  const sl = SLIDES[idx];
+  document.getElementById('num').textContent = (idx + 1) + ' / ' + SLIDES.length;
+  try { sessionStorage.setItem('slide', idx); } catch (e) {}
+  clearInterval(pollTimer); pollTimer = null;
+  let html = '';
+  const C = CFG.cover;
+
+  if (sl.type === 'cover') {
+    html = `<div class="slide cover"><div class="tag">A short story</div><h1>${esc(C.title)}</h1>
+      <div class="meta">${esc(C.university)}<br><b>${esc(C.course)}</b><br>Teacher: <b>${esc(C.teacher)}</b><br>
+      Student: <b>${esc(C.student)}</b> · ${esc(C.class)}</div></div>`;
+  } else if (sl.type === 'join') {
+    html = `<div class="slide join"><div id="qr"></div><div class="info"><div class="tag">Join the story</div>
+      <h1>Take your phone<br>and scan the code!</h1><div class="url">${esc(CFG.join)}</div>
+      <div class="count">You will vote during the story 🗳️</div></div></div>`;
+  } else if (sl.type === 'scene') {
+    html = `<div class="slide scene"><div class="tag">${sl.tag}</div><div class="art">${ART[sl.art]()}</div><div class="txt">${sl.text}</div></div>`;
+  } else if (sl.type === 'poll') {
+    const p = CFG.polls[sl.poll];
+    html = `<div class="slide poll"><div class="tag">Your turn! Vote on your phone</div><h2>${esc(p.question)}</h2>
+      <div class="opts">${p.options.map((o, i) => `<div class="row" data-i="${i}"><div class="lbl"><span>${esc(o)}</span><span class="pct"></span></div>
+      <div class="bar"><span></span></div></div>`).join('')}</div>
+      <div class="foot"><div class="mini"><div id="qrmini"></div><div>Not connected yet?<br>Scan here!</div></div>
+      <div id="status"><span class="live">●</span> <b id="total">0</b> votes</div></div></div>`;
+  } else if (sl.type === 'grid') {
+    html = `<div class="slide"><div class="tag">${sl.tag}</div><h2>${sl.title}</h2><div class="grid">${sl.boxes.map(b =>
+      `<div class="box${b.full ? ' full' : ''}"><div class="q">${b.q}<small>${b.s}</small></div><div class="a">${b.a}</div></div>`).join('')}</div></div>`;
+  } else if (sl.type === 'end') {
+    html = `<div class="slide end"><div class="tag">The end</div><h1>Thank you!</h1><p>Any questions? 🏍️</p></div>`;
+  }
+  stage.innerHTML = html;
+
+  if (sl.type === 'join') qr(document.getElementById('qr'), 440);
+  if (sl.type === 'poll') {
+    qr(document.getElementById('qrmini'), 110);
+    control('activate', sl.poll).then(refreshPoll);
+    pollTimer = setInterval(refreshPoll, 1500);
+  } else if (state.open) {
+    control('close'); state.open = false;   // sai da votação: fecha
+  }
+}
+
+async function refreshPoll() {
+  const sl = SLIDES[idx]; if (sl.type !== 'poll') return;
+  try { state = await api({ action: 'state' }); } catch (e) { return; }
+  if (state.active !== sl.poll) return;
+  document.getElementById('status').innerHTML = state.reveal ? '<b>' + (state.total || 0) + '</b> votes — results'
+    : (state.open ? '<span class="live">●</span> <b id="total">' + (state.total || 0) + '</b> votes' : '🔒 <b>' + (state.total || 0) + '</b> votes — closed');
+  const counts = state.counts || [], total = counts.reduce((a, b) => a + b, 0) || 1, max = Math.max(...counts, 0);
+  document.querySelectorAll('.poll .row').forEach(row => {
+    const i = +row.dataset.i, pct = Math.round((counts[i] || 0) * 100 / total);
+    row.querySelector('.bar span').style.width = state.reveal ? pct + '%' : '0';
+    row.querySelector('.pct').textContent = state.reveal ? pct + '%' : '?';
+    row.classList.toggle('win', state.reveal && max > 0 && counts[i] === max);
+  });
+}
+
+function go(d) { idx = Math.max(0, Math.min(SLIDES.length - 1, idx + d)); render(); }
+async function reveal() { if (SLIDES[idx].type === 'poll') { await control('reveal'); refreshPoll(); } }
+async function reopen() { if (SLIDES[idx].type === 'poll') { await control('open'); refreshPoll(); } }
+
+addEventListener('keydown', e => {
+  if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); go(1); }
+  else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); go(-1); }
+  else if (e.key.toLowerCase() === 'r') reveal();
+  else if (e.key.toLowerCase() === 'o') reopen();
+  else if (e.key.toLowerCase() === 'f') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
+});
+document.getElementById('bPrev').onclick = () => go(-1);
+document.getElementById('bNext').onclick = () => go(1);
+document.getElementById('bReveal').onclick = reveal;
+document.getElementById('bOpen').onclick = reopen;
+document.getElementById('bReset').onclick = async () => {
+  if (window.confirm('Zerar todos os votos?')) { await control('reset'); state = {}; render(); }
+};
+
+async function boot() {
+  stage.innerHTML = '<div class="slide cover"><h2>Connecting to the API…</h2></div>';
+  try {
+    const c = await (await fetch(window.APP.API_URL + '?action=config&t=' + Date.now(), { cache: 'no-store' })).json();
+    CFG.polls = c.polls;
+  } catch (e) {
+    stage.innerHTML = '<div class="slide cover"><h2>Could not reach the API</h2><p style="font-size:28px;color:#a9b4cc">Check API_URL in config.js and ALLOWED_ORIGIN in the API config.php.</p></div>';
+    return;
+  }
+  while (true) {
+    if (!KEY) KEY = window.prompt('Senha do apresentador:') || '';
+    if (!KEY) { stage.innerHTML = '<div class="slide cover"><h2>Reload the page and type the password.</h2></div>'; return; }
+    const r = await fetch(window.APP.API_URL + '?action=auth&key=' + encodeURIComponent(KEY) + '&t=' + Date.now(), { cache: 'no-store' });
+    if (r.ok) break;
+    alert('Senha incorreta.'); KEY = '';
+  }
+  CFG.key = KEY;
+  try { sessionStorage.setItem('pkey', KEY); } catch (e) {}
+  if (PARAMS.has('key')) history.replaceState(null, '', location.pathname);  // tira a senha da barra de endereço
+  render();
+}
+boot();
+</script>
+</body>
+</html>

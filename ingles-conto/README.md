@@ -1,0 +1,16 @@
+# The Missing Motorbike
+
+Conto curto com votação ao vivo por QR code — Produção e Compreensão Oral em Língua Inglesa I (UFT).
+
+- **Turma (QR code):** https://gilmariosantos.github.io/facul/ingles-conto/
+- **Apresentador:** https://gilmariosantos.github.io/facul/ingles-conto/presenter.html
+- **Roteiro falado:** [ROTEIRO-EN.md](ROTEIRO-EN.md)
+
+## Como funciona
+- Os arquivos desta pasta são o site estático (GitHub Pages).
+- `hostinger-api/` é a API em PHP + MySQL que roda na Hostinger (`api-conto.gtechsistemas.com`).
+  Copie `config.example.php` para `config.php` **só na Hostinger** e preencha senha e banco.
+  O `config.php` não vai para o GitHub (está no `.gitignore`).
+- O endereço da API fica em `config.js`.
+
+Teclas na apresentação: → avança · ← volta · R mostra resultado · O reabre votação · F tela cheia.
