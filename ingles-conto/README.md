@@ -13,4 +13,6 @@ Conto curto com votação ao vivo por QR code — Produção e Compreensão Oral
   O `config.php` não vai para o GitHub (está no `.gitignore`).
 - O endereço da API fica em `config.js`.
 
+Barras de votação ao vivo: `LIVE_BARS` em `config.js` (`true` = ao vivo, `false` = só depois de apertar R).
+
 Teclas na apresentação: → avança · ← volta · R mostra resultado · O reabre votação · F tela cheia.

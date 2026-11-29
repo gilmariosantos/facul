@@ -326,10 +326,11 @@ async function refreshPoll() {
   document.getElementById('status').innerHTML = state.reveal ? '<b>' + (state.total || 0) + '</b> votes — results'
     : (state.open ? '<span class="live">●</span> <b id="total">' + (state.total || 0) + '</b> votes' : '🔒 <b>' + (state.total || 0) + '</b> votes — closed');
   const counts = state.counts || [], total = counts.reduce((a, b) => a + b, 0) || 1, max = Math.max(...counts, 0);
+  const show = state.reveal || window.APP.LIVE_BARS !== false;   // barras ao vivo (padrão) ou só após R
   document.querySelectorAll('.poll .row').forEach(row => {
-    const i = +row.dataset.i, pct = Math.round((counts[i] || 0) * 100 / total);
-    row.querySelector('.bar span').style.width = state.reveal ? pct + '%' : '0';
-    row.querySelector('.pct').textContent = state.reveal ? pct + '%' : '?';
+    const i = +row.dataset.i, n = counts[i] || 0, pct = Math.round(n * 100 / total);
+    row.querySelector('.bar span').style.width = show ? pct + '%' : '0';
+    row.querySelector('.pct').textContent = show ? (state.reveal ? pct + '%' : n + (n === 1 ? ' vote' : ' votes')) : '?';
     row.classList.toggle('win', state.reveal && max > 0 && counts[i] === max);
   });
 }

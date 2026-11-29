@@ -8,6 +8,10 @@ window.APP = {
   // Endereço que vai no QR code. Vazio = detecta sozinho (recomendado).
   JOIN_URL: '',
 
+  // true = barras sobem ao vivo enquanto a turma vota
+  // false = barras escondidas ("?") até apertar R (suspense)
+  LIVE_BARS: true,
+
   // Capa
   COVER: {
     title:      'THE MISSING MOTORBIKE',
