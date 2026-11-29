@@ -32,4 +32,6 @@ Modo game (sons gerados no navegador, sem arquivos de áudio):
 
 Barras de votação ao vivo: `LIVE_BARS` em `config.js` (`true` = ao vivo, `false` = só depois de apertar R).
 
+Atualização automática dos celulares: a página da turma confere `version.json` a cada 30 s (e quando o celular volta da tela apagada). Se mudou, recarrega sozinha, mantendo apelido e partida. Antes de cada commit que mude o `index.html`, rode `./bump-version.sh`.
+
 Teclas na apresentação: Home volta ao início · → avança · ← volta · R mostra resultado · O reabre votação (com tempo novo) · M som · F tela cheia.
