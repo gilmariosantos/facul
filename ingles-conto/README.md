@@ -15,6 +15,12 @@ Conto curto com votação ao vivo por QR code — Produção e Compreensão Oral
 
 Apelidos: ao escanear o QR code, cada aluno digita um apelido. Os apelidos aparecem ao vivo no slide do QR code (clique num apelido para remover) e, depois de apertar R, aparece quem votou em cada opção.
 
+Quiz e ranking:
+- Perguntas e respostas certas ficam em `hostinger-api/polls.php` (`'correct'` = índice da resposta certa; sem `'correct'` = pergunta de opinião, não vale ponto).
+- Resposta certa vale de **500 a 1000 pontos**: quanto mais rápido, mais pontos.
+- Ao revelar, a resposta certa fica verde no telão e cada celular mostra "Correct! +pontos" ou "Wrong answer".
+- No final, o slide **Final ranking** mostra o pódio (3º, 2º e 1º com suspense) e os próximos colocados; cada celular mostra a posição do aluno.
+
 Modo game (sons gerados no navegador, sem arquivos de áudio):
 - **Slide do QR code:** música de fundo 8 bits e um "plim" a cada aluno que entra.
 - **Pergunta:** fanfarra ao abrir, cronômetro na tela com tique a cada segundo (mais agudo nos últimos 5 s), som a cada voto.

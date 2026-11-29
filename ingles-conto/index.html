@@ -47,6 +47,13 @@
   .clock.hurry .track span { background:#e74c3c; } .clock.hurry b { color:#e74c3c; }
   #mute { position:absolute; right:14px; top:14px; background:none; border:0; font-size:1.3rem; cursor:pointer; }
   #tap { margin:10px auto 0; max-width:440px; background:#fca311; color:#14213d; font-weight:700; border-radius:12px; padding:10px 14px; text-align:center; cursor:pointer; }
+  .fb { text-align:center; font-size:1.25rem; font-weight:800; border-radius:14px; padding:12px; margin:0 0 16px; }
+  .fb.ok { background:#1e5631; color:#b7f5c8; } .fb.no { background:#5c1d24; color:#ffc9cf; } .fb.na { background:#2b3f6e; color:var(--muted); }
+  .res.right .lbl { color:#2ecc71; font-weight:800; } .res.right .bar span { background:#2ecc71; }
+  .rankcard { text-align:center; padding:30px 10px; }
+  .rankcard .medal { font-size:4.5rem; }
+  .rankcard .pos { font-size:3rem; font-weight:900; color:var(--accent); margin:6px 0; }
+  .rankcard p { color:var(--muted); font-size:1.1rem; margin:6px 0; }
   .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--ok); margin-right:6px; animation:p 1.6s infinite; }
   @keyframes p { 50% { opacity:.3; } }
 </style>
@@ -132,6 +139,16 @@
   const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
   function render(s) {
+    if (s.active === 'rank') {
+      const r = s.myRank;
+      app.className = 'card rankcard';
+      if (!r) { app.innerHTML = '<div class="medal">🏁</div><p>Final ranking!<br>Look at the screen.</p>'; return; }
+      const medal = ['🥇', '🥈', '🥉'][r.pos - 1] || '🎖️';
+      app.innerHTML = '<div class="medal">' + medal + '</div><div class="pos">#' + r.pos + '</div>' +
+        '<p>of ' + r.of + ' players</p><p><b style="color:var(--text)">' + r.pts + ' points</b> · ' + r.ok + ' correct ✅</p>' +
+        '<p style="margin-top:16px">' + (r.pos === 1 ? 'You are the champion! 🎉' : r.pos <= 3 ? 'You are on the podium! 🎉' : 'Thanks for playing! 🏍️') + '</p>';
+      return;
+    }
     if (!s.active || !s.poll) {
       app.className = 'card wait';
       app.innerHTML = '<div class="big">👀</div><p>Listen to the story…<br>The next question will appear here.</p>';
@@ -139,10 +156,17 @@
     }
     if (s.reveal && s.counts) {
       const total = s.counts.reduce((a, b) => a + b, 0) || 1;
+      const quiz = s.correct !== undefined && s.correct !== null;
+      let fb = '';
+      if (quiz) {
+        if (s.myVote === null || s.myVote === undefined) fb = '<div class="fb na">⏰ You didn\'t answer</div>';
+        else if (s.myVote === s.correct) fb = '<div class="fb ok">✅ Correct! +' + (s.myPoints || 0) + ' points</div>';
+        else fb = '<div class="fb no">❌ Wrong answer</div>';
+      }
       app.className = 'card';
-      app.innerHTML = '<h2>' + esc(s.poll.question) + '</h2>' + s.poll.options.map((o, i) => {
+      app.innerHTML = fb + '<h2>' + esc(s.poll.question) + '</h2>' + s.poll.options.map((o, i) => {
         const pct = Math.round(s.counts[i] * 100 / total);
-        return '<div class="res' + (s.myVote === i ? ' mine' : '') + '"><div class="lbl"><span>' + esc(o) +
+        return '<div class="res' + (s.myVote === i ? ' mine' : '') + (quiz && i === s.correct ? ' right' : '') + '"><div class="lbl"><span>' + (quiz && i === s.correct ? '✅ ' : '') + esc(o) +
                (s.myVote === i ? ' ✔' : '') + '</span><span>' + pct + '%</span></div>' +
                '<div class="bar"><span style="width:' + pct + '%"></span></div></div>';
       }).join('') + '<p class="msg" style="color:var(--muted)">Look at the screen! 📺</p>';
@@ -190,13 +214,20 @@
       if (prev) {
         if (s.active && s.open && (s.active !== prev.active || !prev.open)) { SFX.play('question'); buzz([80, 60, 80]); }
         else if (prev.open && !s.open && !s.reveal && s.active === prev.active && firedFor !== prev.end) { SFX.play('timeup'); buzz(300); }
-        if (s.reveal && !prev.reveal) { SFX.play('reveal'); buzz([50, 50, 50, 50, 200]); }
+        if (s.active === 'rank' && prev.active !== 'rank') {
+          setTimeout(() => { SFX.play(s.myRank && s.myRank.pos <= 3 ? 'fanfare' : 'reveal'); buzz([100, 50, 100, 50, 300]); }, 2600);
+        } else if (s.reveal && !prev.reveal) {
+          const q = s.correct !== undefined && s.correct !== null;
+          if (q && s.myVote === s.correct) { SFX.play('reveal'); buzz([50, 50, 50, 50, 200]); }
+          else if (q) { SFX.play('error'); buzz(400); }
+          else { SFX.play('reveal'); buzz([50, 50, 50, 50, 200]); }
+        }
       }
       prev = { active: s.active, open: s.open, reveal: s.reveal, end: s.endsAt };
       clockEnd = s.open && s.endsAt ? s.endsAt : null;
       if (editing) return;
       showWho();
-      const key = JSON.stringify([s.active, s.open, s.reveal, s.myVote, s.reveal ? s.counts : 0]);
+      const key = JSON.stringify([s.active, s.open, s.reveal, s.myVote, s.reveal ? s.counts : 0, s.myRank || 0, s.myPoints || 0]);
       if (key !== lastKey) { lastKey = key; render(s); }
     } catch (e) {}
   }

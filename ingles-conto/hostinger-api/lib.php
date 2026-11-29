@@ -6,12 +6,45 @@ require __DIR__ . '/config.php';
 /* ============================================================
  * ARMAZENAMENTO
  * Banco MySQL/MariaDB (padrão) ou arquivo JSON (se DB_NAME vazio).
- * Funções públicas: st_get, st_poll_info, st_vote, st_control.
  * ============================================================ */
+
+/** Perguntas: polls.php (com respostas certas). Se não existir, usa POLLS do config.php. */
+function polls(): array
+{
+    static $p = null;
+    if ($p === null) {
+        $file = __DIR__ . '/polls.php';
+        $p    = is_file($file) ? (require $file) : (defined('POLLS') ? POLLS : []);
+    }
+    return $p;
+}
+
+/** Pergunta sem a resposta certa (para não vazar antes da hora). */
+function public_poll(string $id): array
+{
+    $p = polls()[$id];
+    unset($p['correct']);
+    $p['quiz'] = isset(polls()[$id]['correct']);
+    return $p;
+}
+
+function public_polls(): array
+{
+    $out = [];
+    foreach (polls() as $id => $_) {
+        $out[$id] = public_poll($id);
+    }
+    return $out;
+}
 
 function use_db(): bool
 {
     return DB_NAME !== '';
+}
+
+function now_ms(): int
+{
+    return (int)floor(microtime(true) * 1000);
 }
 
 function db(): PDO
@@ -24,7 +57,7 @@ function db(): PDO
         PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     ]);
-    // cria as tabelas na primeira execução
+    // cria as tabelas na primeira execução (e atualiza instalações antigas)
     $pdo->exec("CREATE TABLE IF NOT EXISTS conto_state (
         id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
         active VARCHAR(20) NULL,
@@ -32,14 +65,11 @@ function db(): PDO
         reveal TINYINT(1) NOT NULL DEFAULT 0,
         ends_at BIGINT NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-    // instalações antigas: adiciona a coluna do cronômetro se faltar
-    if (!$pdo->query("SHOW COLUMNS FROM conto_state LIKE 'ends_at'")->fetch()) {
-        $pdo->exec('ALTER TABLE conto_state ADD COLUMN ends_at BIGINT NULL');
-    }
     $pdo->exec("CREATE TABLE IF NOT EXISTS conto_votes (
         poll VARCHAR(20) NOT NULL,
         token VARCHAR(64) NOT NULL,
         opt TINYINT UNSIGNED NOT NULL,
+        voted_ms BIGINT NULL,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         PRIMARY KEY (poll, token)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
@@ -48,6 +78,17 @@ function db(): PDO
         nick VARCHAR(40) NOT NULL,
         joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS conto_polls (
+        poll VARCHAR(20) NOT NULL PRIMARY KEY,
+        started_ms BIGINT NOT NULL,
+        ends_ms BIGINT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    if (!$pdo->query("SHOW COLUMNS FROM conto_state LIKE 'ends_at'")->fetch()) {
+        $pdo->exec('ALTER TABLE conto_state ADD COLUMN ends_at BIGINT NULL');
+    }
+    if (!$pdo->query("SHOW COLUMNS FROM conto_votes LIKE 'voted_ms'")->fetch()) {
+        $pdo->exec('ALTER TABLE conto_votes ADD COLUMN voted_ms BIGINT NULL AFTER opt');
+    }
     $pdo->exec("INSERT IGNORE INTO conto_state (id) VALUES (1)");
     return $pdo;
 }
@@ -56,10 +97,11 @@ function db(): PDO
 function json_default(): array
 {
     $votes = [];
-    foreach (POLLS as $id => $_) {
+    foreach (polls() as $id => $_) {
         $votes[$id] = [];
     }
-    return ['active' => null, 'open' => false, 'reveal' => false, 'ends_at' => null, 'votes' => $votes, 'people' => []];
+    return ['active' => null, 'open' => false, 'reveal' => false, 'ends_at' => null,
+            'votes' => $votes, 'people' => [], 'timing' => []];
 }
 
 function with_json(callable $fn, bool $write = false)
@@ -78,10 +120,11 @@ function with_json(callable $fn, bool $write = false)
     if (!is_array($s)) {
         $s = json_default();
     }
-    foreach (POLLS as $id => $_) {
+    foreach (polls() as $id => $_) {
         $s['votes'][$id] ??= [];
     }
     $s['people'] ??= [];
+    $s['timing'] ??= [];
     $r = $fn($s);
     if ($write) {
         ftruncate($fp, 0);
@@ -94,12 +137,11 @@ function with_json(callable $fn, bool $write = false)
     return $r;
 }
 
-/* ---------- API de armazenamento ---------- */
+/** voto no JSON: ['o' => opção, 'ms' => hora] (aceita o formato antigo: só o número) */
+function jv_opt($v): int  { return is_array($v) ? (int)$v['o'] : (int)$v; }
+function jv_ms($v): ?int  { return is_array($v) ? ($v['ms'] ?? null) : null; }
 
-function now_ms(): int
-{
-    return (int)floor(microtime(true) * 1000);
-}
+/* ---------- Estado ---------- */
 
 /** ['active' => ?string, 'open' => bool, 'reveal' => bool, 'ends_at' => ?int (ms)] */
 function st_get(): array
@@ -113,87 +155,130 @@ function st_get(): array
                                         'ends_at' => $s['ends_at'] ?? null]);
 }
 
+/** Todos os votos de uma pergunta: [token => ['o' => opção, 'ms' => ?hora]] */
+function st_votes(string $poll): array
+{
+    $out = [];
+    if (use_db()) {
+        $q = db()->prepare('SELECT token, opt, voted_ms FROM conto_votes WHERE poll = ? ORDER BY voted_ms, created_at');
+        $q->execute([$poll]);
+        foreach ($q as $r) {
+            $out[$r['token']] = ['o' => (int)$r['opt'], 'ms' => $r['voted_ms'] !== null ? (int)$r['voted_ms'] : null];
+        }
+        return $out;
+    }
+    return with_json(function (array &$s) use ($poll) {
+        $out = [];
+        foreach ($s['votes'][$poll] ?? [] as $t => $v) {
+            $out[(string)$t] = ['o' => jv_opt($v), 'ms' => jv_ms($v)];
+        }
+        return $out;
+    });
+}
+
 /** Contagem por opção, total e voto do token. */
 function st_poll_info(string $poll, string $token): array
 {
-    $counts = array_fill(0, count(POLLS[$poll]['options']), 0);
-    $mine   = null;
-    if (use_db()) {
-        $q = db()->prepare('SELECT opt, COUNT(*) n FROM conto_votes WHERE poll = ? GROUP BY opt');
-        $q->execute([$poll]);
-        foreach ($q as $row) {
-            if (isset($counts[(int)$row['opt']])) {
-                $counts[(int)$row['opt']] = (int)$row['n'];
-            }
+    $counts = array_fill(0, count(polls()[$poll]['options']), 0);
+    $votes  = st_votes($poll);
+    foreach ($votes as $v) {
+        if (isset($counts[$v['o']])) {
+            $counts[$v['o']]++;
         }
-        if ($token !== '') {
-            $q = db()->prepare('SELECT opt FROM conto_votes WHERE poll = ? AND token = ?');
-            $q->execute([$poll, $token]);
-            $v    = $q->fetchColumn();
-            $mine = $v === false ? null : (int)$v;
-        }
-    } else {
-        with_json(function (array &$s) use ($poll, $token, &$counts, &$mine) {
-            foreach ($s['votes'][$poll] as $opt) {
-                if (isset($counts[$opt])) {
-                    $counts[$opt]++;
-                }
-            }
-            $mine = $token !== '' ? ($s['votes'][$poll][$token] ?? null) : null;
-        });
     }
+    $mine = ($token !== '' && isset($votes[$token])) ? $votes[$token]['o'] : null;
     return ['counts' => $counts, 'total' => array_sum($counts), 'mine' => $mine];
 }
 
-/** Grava o voto se a votação estiver aberta. */
+/** Grava o voto se a votação estiver aberta e dentro do tempo. */
 function st_vote(string $poll, string $token, int $opt): bool
 {
+    $now = now_ms();
     if (use_db()) {
         $pdo = db();
         $pdo->beginTransaction();
         $st = $pdo->query('SELECT active, is_open, ends_at FROM conto_state WHERE id = 1 FOR UPDATE')->fetch();
-        if ($st['active'] !== $poll || !$st['is_open'] || ($st['ends_at'] !== null && now_ms() > (int)$st['ends_at'] + 1500)) {
+        if ($st['active'] !== $poll || !$st['is_open'] || ($st['ends_at'] !== null && $now > (int)$st['ends_at'] + 1500)) {
             $pdo->rollBack();
             return false;
         }
-        $q = $pdo->prepare('INSERT INTO conto_votes (poll, token, opt) VALUES (?, ?, ?)
-                            ON DUPLICATE KEY UPDATE opt = VALUES(opt)');
-        $q->execute([$poll, $token, $opt]);
+        $q = $pdo->prepare('INSERT INTO conto_votes (poll, token, opt, voted_ms) VALUES (?, ?, ?, ?)
+                            ON DUPLICATE KEY UPDATE opt = VALUES(opt), voted_ms = VALUES(voted_ms)');
+        $q->execute([$poll, $token, $opt, $now]);
         $pdo->commit();
         return true;
     }
-    return with_json(function (array &$s) use ($poll, $token, $opt) {
+    return with_json(function (array &$s) use ($poll, $token, $opt, $now) {
         $end = $s['ends_at'] ?? null;
-        if ($s['active'] !== $poll || !$s['open'] || ($end !== null && now_ms() > $end + 1500)) {
+        if ($s['active'] !== $poll || !$s['open'] || ($end !== null && $now > $end + 1500)) {
             return false;
         }
-        $s['votes'][$poll][$token] = $opt;
+        $s['votes'][$poll][$token] = ['o' => $opt, 'ms' => $now];
         return true;
     }, true);
+}
+
+/** Guarda quando a pergunta abriu e quando termina (para o bônus de velocidade). */
+function st_set_timing(string $poll, int $start, ?int $end): void
+{
+    if (use_db()) {
+        db()->prepare('INSERT INTO conto_polls (poll, started_ms, ends_ms) VALUES (?, ?, ?)
+                       ON DUPLICATE KEY UPDATE started_ms = VALUES(started_ms), ends_ms = VALUES(ends_ms)')
+            ->execute([$poll, $start, $end]);
+        return;
+    }
+    with_json(function (array &$s) use ($poll, $start, $end) {
+        $s['timing'][$poll] = [$start, $end];
+    }, true);
+}
+
+/** [poll => [start, end]] */
+function st_timings(): array
+{
+    if (use_db()) {
+        $out = [];
+        foreach (db()->query('SELECT poll, started_ms, ends_ms FROM conto_polls') as $r) {
+            $out[$r['poll']] = [(int)$r['started_ms'], $r['ends_ms'] !== null ? (int)$r['ends_ms'] : null];
+        }
+        return $out;
+    }
+    return with_json(fn(array &$s) => $s['timing']);
 }
 
 /** Comandos do apresentador. $secs = duração do cronômetro (0 = sem tempo). */
 function st_control(string $cmd, string $poll, int $secs = 0): void
 {
-    $end = $secs > 0 ? now_ms() + $secs * 1000 : null;
+    $now = now_ms();
+    $end = $secs > 0 ? $now + $secs * 1000 : null;
+    $cur = st_get();
+
+    if ($cmd === 'activate') {
+        if (!isset(polls()[$poll]) || $cur['active'] === $poll) {
+            return;
+        }
+        st_set_timing($poll, $now, $end);
+    }
+    if ($cmd === 'open' && $cur['active'] !== null && isset(polls()[$cur['active']])) {
+        st_set_timing($cur['active'], $now, $end);
+    }
+
     if (use_db()) {
         $pdo = db();
         switch ($cmd) {
             case 'activate':
-                if (isset(POLLS[$poll])) {
-                    $q = $pdo->prepare('UPDATE conto_state SET active = ?, is_open = 1, reveal = 0, ends_at = ? WHERE id = 1 AND (active IS NULL OR active <> ?)');
-                    $q->execute([$poll, $end, $poll]);
-                }
+                $pdo->prepare('UPDATE conto_state SET active = ?, is_open = 1, reveal = 0, ends_at = ? WHERE id = 1')->execute([$poll, $end]);
                 break;
             case 'open':
                 $pdo->prepare('UPDATE conto_state SET is_open = 1, reveal = 0, ends_at = ? WHERE id = 1')->execute([$end]);
                 break;
-            case 'close':  $pdo->exec('UPDATE conto_state SET is_open = 0, ends_at = NULL WHERE id = 1'); break;
-            case 'reveal': $pdo->exec('UPDATE conto_state SET reveal = 1, is_open = 0, ends_at = NULL WHERE id = 1'); break;
-            case 'hide':   $pdo->exec('UPDATE conto_state SET reveal = 0 WHERE id = 1'); break;
+            case 'close':   $pdo->exec('UPDATE conto_state SET is_open = 0, ends_at = NULL WHERE id = 1'); break;
+            case 'reveal':  $pdo->exec('UPDATE conto_state SET reveal = 1, is_open = 0, ends_at = NULL WHERE id = 1'); break;
+            case 'hide':    $pdo->exec('UPDATE conto_state SET reveal = 0 WHERE id = 1'); break;
+            case 'ranking': $pdo->exec("UPDATE conto_state SET active = 'rank', is_open = 0, reveal = 1, ends_at = NULL WHERE id = 1"); break;
             case 'reset':
                 $pdo->exec('DELETE FROM conto_votes');
                 $pdo->exec('DELETE FROM conto_people');
+                $pdo->exec('DELETE FROM conto_polls');
                 $pdo->exec('UPDATE conto_state SET active = NULL, is_open = 0, reveal = 0, ends_at = NULL WHERE id = 1');
                 break;
         }
@@ -201,18 +286,65 @@ function st_control(string $cmd, string $poll, int $secs = 0): void
     }
     with_json(function (array &$s) use ($cmd, $poll, $end) {
         switch ($cmd) {
-            case 'activate':
-                if (isset(POLLS[$poll]) && $s['active'] !== $poll) {
-                    $s['active'] = $poll; $s['open'] = true; $s['reveal'] = false; $s['ends_at'] = $end;
-                }
-                break;
-            case 'open':   $s['open'] = true; $s['reveal'] = false; $s['ends_at'] = $end; break;
-            case 'close':  $s['open'] = false; $s['ends_at'] = null; break;
-            case 'reveal': $s['reveal'] = true; $s['open'] = false; $s['ends_at'] = null; break;
-            case 'hide':   $s['reveal'] = false; break;
-            case 'reset':  $s = json_default(); break;
+            case 'activate': $s['active'] = $poll; $s['open'] = true; $s['reveal'] = false; $s['ends_at'] = $end; break;
+            case 'open':     $s['open'] = true; $s['reveal'] = false; $s['ends_at'] = $end; break;
+            case 'close':    $s['open'] = false; $s['ends_at'] = null; break;
+            case 'reveal':   $s['reveal'] = true; $s['open'] = false; $s['ends_at'] = null; break;
+            case 'hide':     $s['reveal'] = false; break;
+            case 'ranking':  $s['active'] = 'rank'; $s['open'] = false; $s['reveal'] = true; $s['ends_at'] = null; break;
+            case 'reset':    $s = json_default(); break;
         }
     }, true);
+}
+
+/* ---------- Pontuação ---------- */
+
+/** Pontos de cada token numa pergunta: certa = 500 a 1000 (mais rápido = mais pontos). */
+function poll_points(string $poll, ?array $timing): array
+{
+    $p = polls()[$poll] ?? null;
+    if (!$p || !isset($p['correct'])) {
+        return [];
+    }
+    $out = [];
+    foreach (st_votes($poll) as $t => $v) {
+        if ($v['o'] !== (int)$p['correct']) {
+            $out[$t] = 0;
+            continue;
+        }
+        $bonus = 500;
+        if ($timing && $timing[1] !== null && $v['ms'] !== null && $timing[1] > $timing[0]) {
+            $frac  = ($timing[1] - $v['ms']) / ($timing[1] - $timing[0]);
+            $bonus = (int)round(500 * max(0.0, min(1.0, $frac)));
+        }
+        $out[$t] = 500 + $bonus;
+    }
+    return $out;
+}
+
+/** Ranking geral: [['t','n','pts','ok'], ...] do maior para o menor. */
+function st_ranking(): array
+{
+    $people  = st_people();
+    $timings = st_timings();
+    $score   = [];
+    foreach ($people as $i => $p) {
+        $score[$p['t']] = ['t' => $p['t'], 'n' => $p['n'], 'pts' => 0, 'ok' => 0, 'i' => $i];
+    }
+    foreach (polls() as $id => $poll) {
+        if (!isset($poll['correct'])) {
+            continue;
+        }
+        foreach (poll_points($id, $timings[$id] ?? null) as $t => $pts) {
+            if (isset($score[$t]) && $pts > 0) {
+                $score[$t]['pts'] += $pts;
+                $score[$t]['ok']++;
+            }
+        }
+    }
+    $list = array_values($score);
+    usort($list, fn($a, $b) => [$b['pts'], $b['ok'], $a['i']] <=> [$a['pts'], $a['ok'], $b['i']]);
+    return array_map(function ($r) { unset($r['i']); return $r; }, $list);
 }
 
 /* ---------- Participantes (apelidos) ---------- */
@@ -271,22 +403,15 @@ function st_people(): array
 /** Apelidos de quem votou em cada opção. */
 function st_voters(string $poll): array
 {
-    $by = array_fill(0, count(POLLS[$poll]['options']), []);
-    if (use_db()) {
-        $q = db()->prepare('SELECT v.opt, COALESCE(p.nick, "?") nick FROM conto_votes v
-                            LEFT JOIN conto_people p ON p.token = v.token WHERE v.poll = ? ORDER BY v.created_at');
-        $q->execute([$poll]);
-        foreach ($q as $r) {
-            $by[(int)$r['opt']][] = $r['nick'];
-        }
-        return $by;
+    $by    = array_fill(0, count(polls()[$poll]['options']), []);
+    $names = [];
+    foreach (st_people() as $p) {
+        $names[$p['t']] = $p['n'];
     }
-    return with_json(function (array &$s) use ($poll, $by) {
-        foreach ($s['votes'][$poll] as $t => $opt) {
-            $by[$opt][] = $s['people'][$t] ?? '?';
-        }
-        return $by;
-    });
+    foreach (st_votes($poll) as $t => $v) {
+        $by[$v['o']][] = $names[$t] ?? '?';
+    }
+    return $by;
 }
 
 /** Remove um participante (e os votos dele). */

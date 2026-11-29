@@ -19,17 +19,8 @@ const DB_NAME = '';            // ex.: 'u123456789_conto'
 const DB_USER = '';            // ex.: 'u123456789_conto'
 const DB_PASS = '';
 
-// Votações (os ids q1/q2 são usados nos slides)
-const POLLS = [
-    'q1' => [
-        'question' => 'What happened to the motorbike?',
-        'options'  => ['Someone stole it', 'The police took it', 'Marcos forgot something', 'Aliens took it'],
-    ],
-    'q2' => [
-        'question' => 'Have you ever forgotten something like this?',
-        'options'  => ['Yes', 'No', 'Every week!'],
-    ],
-];
+
+// As perguntas ficam em polls.php
 
 // Usado só se DB_NAME estiver vazio
 const DATA_FILE = __DIR__ . '/data/state.json';

@@ -3,7 +3,7 @@
 **Course:** Produção e Compreensão Oral em Língua Inglesa I — UFT, Porto Nacional
 **Teacher:** Daniella Corcioli A. Rocha
 **Student:** Gilmário Batista dos Santos
-**Time:** about 5 minutes (story + votes + analysis)
+**Time:** about 7 minutes (story + votes + quiz + analysis + ranking)
 
 ---
 
@@ -56,7 +56,16 @@ And in class, Marcos had a new nickname: 'Red Biz'."
 *(Wait 15 seconds. Press **R**.)*
 "So we are all a little bit like Marcos!"
 
-## Slides 13 to 16 — Story analysis
+## Slides 13 to 15 — QUIZ (points!)
+"Now it's quiz time! Answer fast: the faster you answer, the more points you get!"
+- **Q3:** How many classmates helped Marcos? → *Eight*
+- **Q4:** How long did they look for the motorbike? → *Twenty minutes*
+- **Q5:** Where was the motorbike? → *At the mechanic's*
+
+*(Each one has 20 seconds. The result appears automatically.)*
+"Correct! Eight classmates!" / "Twenty minutes!" / "At the mechanic's… poor Marcos!"
+
+## Slides 16 to 19 — Story analysis
 "Now let's look at the story with some questions."
 - **When?** On a Monday night, at 10:30 p.m., after the English class.
 - **Where?** In the parking lot of UFT, in Porto Nacional, Tocantins.
@@ -68,7 +77,12 @@ And in class, Marcos had a new nickname: 'Red Biz'."
 - **The irony:** He almost called the police for a motorbike that was never there!
 - **The lesson:** When we are tired and in a hurry, we forget the obvious. Breathe… and check before you panic!
 
-## Slide 17 — The end
+## Slide 20 — Final ranking
+"And now… the moment you were waiting for! Who are the winners?"
+*(The podium appears: 3rd, 2nd, 1st.)*
+"Congratulations, ___! You are the champion! Let's give them a round of applause!"
+
+## Slide 21 — The end
 "Thank you very much! Any questions?"
 
 ---

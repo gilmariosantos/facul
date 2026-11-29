@@ -54,6 +54,28 @@
   .poll .row .bar { height:42px; background:#22335c; border-radius:14px; overflow:hidden; }
   .poll .row .bar span { display:block; height:100%; width:0; background:var(--accent); border-radius:14px; transition:width .9s cubic-bezier(.2,.8,.2,1); }
   .poll .row.win .lbl { color:var(--accent); font-weight:800; }
+  .poll .row.right .lbl { color:#2ecc71; font-weight:800; }
+  .poll .row.right .bar span { background:#2ecc71; }
+  .poll .row.wrong { opacity:.45; }
+  .tag.quiz { color:#2ecc71; }
+  /* ranking */
+  .rank { align-items:center; }
+  .rank h2 { text-align:center; margin-bottom:10px; }
+  .podium { display:flex; align-items:flex-end; justify-content:center; gap:28px; margin-top:20px; }
+  .pod { width:300px; text-align:center; opacity:0; transform:translateY(40px); transition:.6s cubic-bezier(.2,.8,.2,1); }
+  .pod.show { opacity:1; transform:none; }
+  .pod .nm { font-size:40px; font-weight:800; margin-bottom:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pod .pt { font-size:28px; color:var(--muted); margin-bottom:12px; }
+  .pod .blk { border-radius:18px 18px 0 0; display:grid; place-items:center; font-size:84px; font-weight:900; color:#14213d; }
+  .pod.p1 .blk { height:280px; background:linear-gradient(#ffd166,#fca311); }
+  .pod.p2 .blk { height:200px; background:linear-gradient(#e9ecef,#adb5bd); }
+  .pod.p3 .blk { height:150px; background:linear-gradient(#f4a261,#bc6c25); }
+  .pod.p1 .nm { color:var(--accent); font-size:48px; }
+  .others { display:grid; grid-template-columns:1fr 1fr; gap:8px 50px; margin-top:26px; width:1100px; font-size:28px; color:var(--muted);
+            opacity:0; transition:opacity .8s; }
+  .others.show { opacity:1; }
+  .others div { display:flex; justify-content:space-between; border-bottom:1px solid #22335c; padding:4px 0; }
+  .others b { color:var(--text); }
   .timer { position:absolute; right:70px; top:40px; width:150px; height:150px; }
   .timer svg { width:100%; height:100%; transform:rotate(-90deg); }
   .timer circle { fill:none; stroke-width:12; }
@@ -256,6 +278,9 @@ const SLIDES = [
   { type: 'scene', art: 's7', tag: 'Scene 7', text: 'Eight classmates looked at Marcos. The guard looked at Marcos. Silence. <q>Well… I found my motorbike.</q>' },
   { type: 'scene', art: 's8', tag: 'Scene 8', text: 'Next week, the guard waved: <q>Hey, Marcos! How did you come today?</q> And Marcos had a new nickname: <b>“Red Biz”</b>.' },
   { type: 'poll', poll: 'q2' },
+  { type: 'poll', poll: 'q3' },
+  { type: 'poll', poll: 'q4' },
+  { type: 'poll', poll: 'q5' },
   { type: 'grid', tag: 'Story analysis', title: 'When? Where?', boxes: [
       { q: 'WHEN?', s: 'Quando', a: 'On a Monday night, at 10:30 p.m., after the English class.' },
       { q: 'WHERE?', s: 'Onde', a: 'In the parking lot of UFT, in Porto Nacional, Tocantins.' } ] },
@@ -269,6 +294,7 @@ const SLIDES = [
       { q: 'WHY?', s: 'Por quê', a: 'He was so tired that he forgot: his wife brought him by car, and his motorbike was at the mechanic’s.' },
       { q: 'THE IRONY', s: 'A ironia', a: 'He almost called the police for a motorbike that was never there!' },
       { q: 'THE LESSON', s: 'A lição', a: 'When we are tired and in a hurry, we forget the obvious. Breathe… and check before you panic! 😅', full: true } ] },
+  { type: 'rank' },
   { type: 'end' },
 ];
 
@@ -325,7 +351,7 @@ function render() {
     const p = CFG.polls[sl.poll];
     html = `<div class="slide poll"><div class="timer" id="timer" hidden><svg viewBox="0 0 150 150"><circle class="bg" cx="75" cy="75" r="62"/>
       <circle class="fg" id="tring" cx="75" cy="75" r="62" stroke-dasharray="389.6" stroke-dashoffset="0"/></svg><span id="tnum"></span></div>
-      <div class="tag">Your turn! Vote on your phone</div><h2>${esc(p.question)}</h2>
+      <div class="tag${p.quiz ? ' quiz' : ''}">${p.quiz ? 'Quiz! Fast answers win more points ⚡' : 'Your turn! Vote on your phone'}</div><h2>${esc(p.question)}</h2>
       <div class="opts">${p.options.map((o, i) => `<div class="row" data-i="${i}"><div class="lbl"><span>${esc(o)}</span><span class="pct"></span></div>
       <div class="bar"><span></span></div><div class="who"></div></div>`).join('')}</div>
       <div class="foot"><div class="mini"><div id="qrmini"></div><div>Not connected yet?<br>Scan here!</div></div>
@@ -333,6 +359,12 @@ function render() {
   } else if (sl.type === 'grid') {
     html = `<div class="slide"><div class="tag">${sl.tag}</div><h2>${sl.title}</h2><div class="grid">${sl.boxes.map(b =>
       `<div class="box${b.full ? ' full' : ''}"><div class="q">${b.q}<small>${b.s}</small></div><div class="a">${b.a}</div></div>`).join('')}</div></div>`;
+  } else if (sl.type === 'rank') {
+    html = `<div class="slide rank"><div class="tag">Final ranking</div><h2>🏆 And the winners are…</h2>
+      <div class="podium"><div class="pod p2" id="pod2"><div class="nm"></div><div class="pt"></div><div class="blk">2</div></div>
+      <div class="pod p1" id="pod1"><div class="nm"></div><div class="pt"></div><div class="blk">1</div></div>
+      <div class="pod p3" id="pod3"><div class="nm"></div><div class="pt"></div><div class="blk">3</div></div></div>
+      <div class="others" id="others"></div></div>`;
   } else if (sl.type === 'end') {
     html = `<div class="slide end"><div class="tag">The end</div><h1>Thank you!</h1><p>Any questions? 🏍️</p></div>`;
   }
@@ -342,6 +374,7 @@ function render() {
   prevTotal = null; timerFired = false;
   if (sl.type === 'scene' || sl.type === 'grid') SFX.play('whoosh');
   if (sl.type === 'end') SFX.play('fanfare');
+  if (sl.type === 'rank') showRanking();
   if (sl.type === 'join') {
     qr(document.getElementById('qr'), 440);
     prevPeople = null; refreshPeople(); pollTimer = setInterval(refreshPeople, 1500);
@@ -416,6 +449,25 @@ async function refreshPeople() {
   });
 }
 
+async function showRanking() {
+  await control('ranking');
+  let st; try { st = await api({ action: 'state' }); } catch (e) { return; }
+  if (SLIDES[idx].type !== 'rank') return;
+  const list = st.ranking || [];
+  const fill = (n, r) => { const el = document.getElementById('pod' + n); if (!el) return;
+    el.querySelector('.nm').textContent = r ? r.n : '—';
+    el.querySelector('.pt').textContent = r ? r.pts + ' pts · ' + r.ok + ' ✅' : ''; };
+  fill(1, list[0]); fill(2, list[1]); fill(3, list[2]);
+  document.getElementById('others').innerHTML = list.slice(3, 13).map((r, i) =>
+    `<div><span>${i + 4}. <b>${esc(r.n)}</b></span><span>${r.pts} pts</span></div>`).join('');
+  // revela 3º, 2º e 1º com suspense
+  SFX.play('reveal');
+  setTimeout(() => document.getElementById('pod3')?.classList.add('show'), 900);
+  setTimeout(() => { document.getElementById('pod2')?.classList.add('show'); SFX.play('vote'); }, 1700);
+  setTimeout(() => { document.getElementById('pod1')?.classList.add('show'); SFX.play('fanfare'); }, 2600);
+  setTimeout(() => document.getElementById('others')?.classList.add('show'), 3400);
+}
+
 async function refreshPoll() {
   const sl = SLIDES[idx]; if (sl.type !== 'poll') return;
   try { state = await api({ action: 'state' }); } catch (e) { return; }
@@ -432,7 +484,11 @@ async function refreshPoll() {
     const i = +row.dataset.i, n = counts[i] || 0, pct = Math.round(n * 100 / total);
     row.querySelector('.bar span').style.width = show ? pct + '%' : '0';
     row.querySelector('.pct').textContent = show ? (state.reveal ? pct + '%' : n + (n === 1 ? ' vote' : ' votes')) : '?';
-    row.classList.toggle('win', state.reveal && max > 0 && counts[i] === max);
+    const quiz = state.reveal && state.correct !== undefined && state.correct !== null;
+    row.classList.toggle('win', state.reveal && !quiz && max > 0 && counts[i] === max);
+    row.classList.toggle('right', quiz && i === state.correct);
+    row.classList.toggle('wrong', quiz && i !== state.correct);
+    if (quiz && i === state.correct) row.querySelector('.pct').textContent = '✅ ' + pct + '%';
     const names = (state.reveal && state.voters) ? state.voters[i] || [] : [];
     row.querySelector('.who').textContent = names.length ? names.slice(0, 14).join(' · ') + (names.length > 14 ? ' +' + (names.length - 14) : '') : '';
   });

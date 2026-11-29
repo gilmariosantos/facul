@@ -36,7 +36,7 @@ try {
 
         // Perguntas (o apresentador carrega ao abrir)
         case 'config':
-            out(['ok' => true, 'polls' => POLLS, 'storage' => use_db() ? 'mysql' : 'json']);
+            out(['ok' => true, 'polls' => public_polls(), 'storage' => use_db() ? 'mysql' : 'json']);
 
         // Confere a senha do apresentador
         case 'auth':
@@ -55,16 +55,35 @@ try {
             if ($pres) {
                 $res['people'] = st_people();
             }
-            if ($s['active'] !== null && isset(POLLS[$s['active']])) {
-                $info          = st_poll_info($s['active'], $token);
-                $res['poll']   = POLLS[$s['active']];
+            if ($s['active'] === 'rank') {                 // tela final: ranking
+                $rank = st_ranking();
+                if ($pres) {
+                    $res['ranking'] = array_map(fn($r) => ['n' => $r['n'], 'pts' => $r['pts'], 'ok' => $r['ok']], $rank);
+                }
+                foreach ($rank as $i => $r) {
+                    if ($token !== '' && $r['t'] === $token) {
+                        $res['myRank'] = ['pos' => $i + 1, 'of' => count($rank), 'pts' => $r['pts'], 'ok' => $r['ok']];
+                    }
+                }
+            }
+            if ($s['active'] !== null && isset(polls()[$s['active']])) {
+                $id            = $s['active'];
+                $info          = st_poll_info($id, $token);
+                $res['poll']   = public_poll($id);
                 $res['total']  = $info['total'];
                 $res['myVote'] = $info['mine'];
                 if ($pres || $s['reveal']) {
                     $res['counts'] = $info['counts'];
                 }
                 if ($pres && $s['reveal']) {
-                    $res['voters'] = st_voters($s['active']);
+                    $res['voters'] = st_voters($id);
+                }
+                if ($s['reveal'] && isset(polls()[$id]['correct'])) {   // quiz: mostra a certa e os pontos
+                    $res['correct'] = (int)polls()[$id]['correct'];
+                    if ($token !== '') {
+                        $pts = poll_points($id, st_timings()[$id] ?? null);
+                        $res['myPoints'] = $pts[$token] ?? null;
+                    }
                 }
             }
             out($res);
@@ -93,8 +112,8 @@ try {
             $token  = (string)($_POST['token'] ?? '');
             $poll   = (string)($_POST['poll'] ?? '');
             $option = filter_var($_POST['option'] ?? null, FILTER_VALIDATE_INT);
-            if (!preg_match('/^[a-zA-Z0-9]{16,64}$/', $token) || !isset(POLLS[$poll])
-                || $option === false || $option < 0 || $option >= count(POLLS[$poll]['options'])) {
+            if (!preg_match('/^[a-zA-Z0-9]{16,64}$/', $token) || !isset(polls()[$poll])
+                || $option === false || $option < 0 || $option >= count(polls()[$poll]['options'])) {
                 out(['ok' => false, 'error' => 'invalid'], 400);
             }
             $ok = st_vote($poll, $token, $option);
