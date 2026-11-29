@@ -4,7 +4,11 @@ Conto curto com votação ao vivo por QR code — Produção e Compreensão Oral
 
 - **Turma (QR code):** https://gilmariosantos.github.io/facul/ingles-conto/
 - **Apresentador:** https://gilmariosantos.github.io/facul/ingles-conto/presenter.html
+- **Editor de slides:** https://gilmariosantos.github.io/facul/ingles-conto/editor.html
 - **Roteiro falado:** [ROTEIRO-EN.md](ROTEIRO-EN.md)
+
+## Editor de slides
+Entre com a senha do apresentador. Dá para arrastar e mudar a ordem, editar o texto das cenas, trocar a ilustração, criar slides de texto/vocabulário, criar ou editar quizzes e votações (marcando a resposta certa), editar a capa e apagar ou duplicar slides, com prévia ao vivo. **Salvar** guarda tudo no banco da Hostinger; a apresentação e os celulares passam a usar a versão editada (recarregue com Ctrl+F5). **Restaurar padrão** volta para a versão original. Formatação: `**negrito**` e “aspas” para as falas.
 
 ## Como funciona
 - Os arquivos desta pasta são o site estático (GitHub Pages).

@@ -8,15 +8,135 @@ require __DIR__ . '/config.php';
  * Banco MySQL/MariaDB (padrão) ou arquivo JSON (se DB_NAME vazio).
  * ============================================================ */
 
-/** Perguntas: polls.php (com respostas certas). Se não existir, usa POLLS do config.php. */
+/** Apresentação salva pelo editor: ['slides' => [...], 'polls' => [...], 'cover' => [...]] ou null. */
+function saved_deck(): ?array
+{
+    static $d = false;
+    if ($d !== false) {
+        return $d;
+    }
+    if (use_db()) {
+        $raw = db()->query('SELECT json FROM conto_deck WHERE id = 1')->fetchColumn();
+    } else {
+        $f   = dirname(DATA_FILE) . '/deck.json';
+        $raw = is_file($f) ? file_get_contents($f) : false;
+    }
+    $d = $raw ? json_decode((string)$raw, true) : null;
+    if (!is_array($d)) {
+        $d = null;
+    }
+    return $d;
+}
+
+/** Perguntas: as do editor; senão polls.php; senão POLLS do config.php. */
 function polls(): array
 {
     static $p = null;
     if ($p === null) {
-        $file = __DIR__ . '/polls.php';
-        $p    = is_file($file) ? (require $file) : (defined('POLLS') ? POLLS : []);
+        $deck = saved_deck();
+        if ($deck && !empty($deck['polls'])) {
+            $p = $deck['polls'];
+        } else {
+            $file = __DIR__ . '/polls.php';
+            $p    = is_file($file) ? (require $file) : (defined('POLLS') ? POLLS : []);
+        }
     }
     return $p;
+}
+
+/** Valida e limpa a apresentação enviada pelo editor. Lança exceção se estiver inválida. */
+function clean_deck(array $in): array
+{
+    $str = function ($v, int $max): string {
+        $v = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', (string)$v) ?? '';
+        return mb_substr(trim($v), 0, $max);
+    };
+    $polls = [];
+    foreach (($in['polls'] ?? []) as $id => $p) {
+        if (!preg_match('/^[a-z][a-z0-9_]{0,19}$/', (string)$id)) {
+            throw new InvalidArgumentException("id de pergunta inválido: $id");
+        }
+        $opts = array_values(array_filter(array_map(fn($o) => $str($o, 80), (array)($p['options'] ?? [])), fn($o) => $o !== ''));
+        if (count($opts) < 2 || count($opts) > 6) {
+            throw new InvalidArgumentException("a pergunta \"$id\" precisa de 2 a 6 opções");
+        }
+        $q = ['question' => $str($p['question'] ?? '', 200), 'options' => $opts];
+        if ($q['question'] === '') {
+            throw new InvalidArgumentException("a pergunta \"$id\" está sem texto");
+        }
+        if (isset($p['correct']) && $p['correct'] !== null && $p['correct'] !== '') {
+            $c = (int)$p['correct'];
+            if ($c < 0 || $c >= count($opts)) {
+                throw new InvalidArgumentException("resposta certa fora das opções em \"$id\"");
+            }
+            $q['correct'] = $c;
+        }
+        $polls[$id] = $q;
+    }
+    $types  = ['cover', 'join', 'scene', 'poll', 'text', 'rank', 'end'];
+    $slides = [];
+    $used   = [];
+    foreach (array_slice((array)($in['slides'] ?? []), 0, 100) as $sl) {
+        $t = (string)($sl['type'] ?? '');
+        if (!in_array($t, $types, true)) {
+            continue;
+        }
+        $o = ['type' => $t];
+        if ($t === 'scene') {
+            $o['art']  = preg_match('/^s[0-9]{1,2}$/', (string)($sl['art'] ?? '')) ? $sl['art'] : 's1';
+            $o['tag']  = $str($sl['tag'] ?? '', 40);
+            $o['text'] = $str($sl['text'] ?? '', 1500);
+            if (!empty($sl['long'])) {
+                $o['long'] = true;
+            }
+        } elseif ($t === 'poll') {
+            $pid = (string)($sl['poll'] ?? '');
+            if (!isset($polls[$pid])) {
+                continue;
+            }
+            $o['poll'] = $pid;
+            $used[$pid] = true;
+        } elseif ($t === 'text') {
+            $o['tag']   = $str($sl['tag'] ?? '', 40);
+            $o['title'] = $str($sl['title'] ?? '', 120);
+            $o['body']  = $str($sl['body'] ?? '', 1500);
+        }
+        $slides[] = $o;
+    }
+    if (!$slides) {
+        throw new InvalidArgumentException('a apresentação está vazia');
+    }
+    $polls = array_intersect_key($polls, $used);   // tira perguntas sem slide
+    $cover = [];
+    foreach (['title', 'university', 'course', 'teacher', 'student', 'class'] as $k) {
+        if (isset($in['cover'][$k])) {
+            $cover[$k] = $str($in['cover'][$k], 120);
+        }
+    }
+    return ['slides' => $slides, 'polls' => $polls, 'cover' => $cover];
+}
+
+/** Salva (ou apaga, com null) a apresentação do editor. */
+function save_deck(?array $deck): void
+{
+    $json = $deck === null ? null : json_encode($deck, JSON_UNESCAPED_UNICODE);
+    if ($json !== null && strlen($json) > 300000) {
+        throw new InvalidArgumentException('apresentação grande demais');
+    }
+    if (use_db()) {
+        if ($json === null) {
+            db()->exec('DELETE FROM conto_deck WHERE id = 1');
+        } else {
+            db()->prepare('INSERT INTO conto_deck (id, json) VALUES (1, ?) ON DUPLICATE KEY UPDATE json = VALUES(json)')->execute([$json]);
+        }
+        return;
+    }
+    $f = dirname(DATA_FILE) . '/deck.json';
+    if ($json === null) {
+        @unlink($f);
+    } else {
+        file_put_contents($f, $json, LOCK_EX);
+    }
 }
 
 /** Pergunta sem a resposta certa (para não vazar antes da hora). */
@@ -64,7 +184,7 @@ function db(): PDO
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     ]);
     // cria/atualiza as tabelas só uma vez (marca um arquivo em data/ para não repetir a cada consulta)
-    $flag = __DIR__ . '/data/.schema-v5';
+    $flag = __DIR__ . '/data/.schema-v6';
     if (is_file($flag)) {
         return $pdo;
     }
@@ -87,6 +207,11 @@ function db(): PDO
         token VARCHAR(64) NOT NULL PRIMARY KEY,
         nick VARCHAR(40) NOT NULL,
         joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS conto_deck (
+        id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+        json MEDIUMTEXT NOT NULL,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $pdo->exec("CREATE TABLE IF NOT EXISTS conto_banned (
         nick VARCHAR(40) NOT NULL PRIMARY KEY

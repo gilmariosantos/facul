@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Editor da apresentação</title>
+<script src="config.js"></script>
+<style>
+  :root { --bg:#0f1830; --panel:#14213d; --card:#1b2b52; --line:#2b3f6e; --text:#f5f5f5; --muted:#a9b4cc; --accent:#fca311; --red:#e63946; --ok:#2ecc71; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; font-size:15px; }
+  button, input, select, textarea { font:inherit; }
+  button { cursor:pointer; border:0; border-radius:8px; padding:8px 14px; background:var(--line); color:var(--text); }
+  button.primary { background:var(--accent); color:#14213d; font-weight:800; }
+  button.danger { background:#5c1d24; color:#ffc9cf; }
+  button:disabled { opacity:.5; cursor:default; }
+  input, select, textarea { width:100%; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:9px 11px; outline:none; }
+  input:focus, select:focus, textarea:focus { border-color:var(--accent); }
+  textarea { resize:vertical; min-height:120px; line-height:1.45; }
+  label { display:block; font-size:13px; color:var(--muted); margin:14px 0 5px; }
+  .hint { font-size:12.5px; color:var(--muted); margin-top:6px; line-height:1.45; }
+
+  header { display:flex; align-items:center; gap:10px; padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--line); }
+  header h1 { font-size:17px; margin:0 12px 0 0; color:var(--accent); }
+  header .sp { flex:1; }
+  #status { font-size:13px; color:var(--muted); }
+  #status.dirty { color:var(--accent); }
+  #status.err { color:#ff8a8a; }
+
+  main { display:grid; grid-template-columns:300px 420px 1fr; height:calc(100% - 55px); }
+  #list { border-right:1px solid var(--line); overflow:auto; padding:10px; }
+  #form { border-right:1px solid var(--line); overflow:auto; padding:6px 18px 30px; }
+  #prev { padding:18px; overflow:auto; }
+  .item { display:flex; align-items:center; gap:10px; padding:9px 10px; margin-bottom:6px; border-radius:10px; background:var(--card);
+          border:2px solid transparent; cursor:grab; user-select:none; }
+  .item.sel { border-color:var(--accent); }
+  .item.drop { border-top:3px solid var(--ok); }
+  .item .n { width:22px; text-align:right; color:var(--muted); font-size:13px; }
+  .item .ic { font-size:18px; }
+  .item .lb { flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .item .lb small { display:block; color:var(--muted); font-size:12px; }
+  .tools { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 14px; }
+  .tools button { padding:6px 10px; font-size:13px; }
+  .addrow { display:flex; gap:6px; margin:10px 0; }
+  .addrow select { flex:1; }
+  h2 { font-size:16px; margin:16px 0 4px; }
+  .opt { display:flex; gap:8px; align-items:center; margin-bottom:6px; }
+  .opt input[type=text] { flex:1; }
+  .opt input[type=radio] { width:auto; accent-color:var(--ok); transform:scale(1.3); }
+  .opt button { padding:6px 10px; }
+  .check { display:flex; gap:8px; align-items:center; margin-top:12px; font-size:14px; color:var(--text); }
+  .check input { width:auto; }
+  .frame { position:relative; width:100%; aspect-ratio:16/9; background:#000; border-radius:12px; overflow:hidden; box-shadow:0 10px 30px rgba(0,0,0,.4); }
+  .frame iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+  .prevbar { display:flex; justify-content:space-between; align-items:center; margin-top:10px; color:var(--muted); font-size:13px; }
+
+  #login { position:fixed; inset:0; display:grid; place-items:center; background:var(--bg); z-index:10; }
+  #login[hidden] { display:none; }
+  #login form { background:var(--panel); padding:28px; border-radius:16px; width:min(380px, 92vw); }
+  #login h2 { margin-top:0; color:var(--accent); }
+  #login .err { color:#ff8a8a; min-height:1.3em; font-size:14px; margin-top:8px; }
+</style>
+</head>
+<body>
+<div id="login">
+  <form id="lf">
+    <h2>Editor da apresentação</h2>
+    <label for="pw">Senha do apresentador</label>
+    <input id="pw" type="password" autofocus autocomplete="current-password">
+    <div class="err" id="lerr"></div>
+    <button class="primary" style="width:100%;margin-top:10px">Entrar</button>
+  </form>
+</div>
+
+<header>
+  <h1>✏️ Editor</h1>
+  <span id="status">Carregando…</span>
+  <span class="sp"></span>
+  <button id="bOpen">▶ Abrir apresentação</button>
+  <button id="bReset" class="danger">Restaurar padrão</button>
+  <button id="bSave" class="primary" disabled>💾 Salvar</button>
+</header>
+
+<main>
+  <section id="list">
+    <div class="addrow">
+      <select id="addType">
+        <option value="scene">🎬 Cena (ilustração + texto)</option>
+        <option value="quiz">❓ Quiz (com resposta certa)</option>
+        <option value="vote">🗳️ Votação (opinião)</option>
+        <option value="text">📝 Texto / vocabulário</option>
+        <option value="join">🔳 QR code</option>
+        <option value="rank">🏆 Ranking</option>
+        <option value="cover">📕 Capa</option>
+        <option value="end">🎉 Fim</option>
+      </select>
+      <button id="bAdd" class="primary">+ Add</button>
+    </div>
+    <div class="hint" style="margin:-2px 0 10px">Arraste para mudar a ordem. O novo slide entra depois do selecionado.</div>
+    <div id="items"></div>
+  </section>
+  <section id="form"></section>
+  <section id="prev">
+    <div class="frame"><iframe id="pf" title="Prévia"></iframe></div>
+    <div class="prevbar"><span id="pnum"></span><span>Prévia (sem som e sem votos)</span></div>
+  </section>
+</main>
+
+<script>
+const API = window.APP.API_URL;
+const ART_NAMES = {
+  s1: 'Prédio da UFT à noite', s2: 'Vaga vazia debaixo da árvore', s3: 'Marcos e o vigia', s4: 'Colegas procurando + grupo da turma',
+  s5: 'Marcos ligando para o 190', s6: 'Esposa ligando + carro no portão', s7: 'Todos olhando em silêncio', s8: 'Apelido "Red Biz"',
+};
+const ICON = { cover: '📕', join: '🔳', scene: '🎬', poll: '❓', text: '📝', rank: '🏆', end: '🎉' };
+const NAME = { cover: 'Capa', join: 'QR code', scene: 'Cena', poll: 'Pergunta', text: 'Texto', rank: 'Ranking', end: 'Fim' };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+let KEY = '', deck = null, sel = 0, dirty = false, defaults = null, serverPolls = null, savedDeck = undefined, arts = Object.keys(ART_NAMES);
+const $ = id => document.getElementById(id);
+
+/* ---------- login ---------- */
+try { KEY = sessionStorage.getItem('pkey') || ''; } catch (e) {}
+async function tryLogin(k) {
+  const r = await fetch(API + '?action=auth&key=' + encodeURIComponent(k) + '&t=' + Date.now(), { cache: 'no-store' });
+  return r.ok;
+}
+$('lf').onsubmit = async e => {
+  e.preventDefault();
+  const k = $('pw').value;
+  $('lerr').textContent = '';
+  try {
+    if (!(await tryLogin(k))) { $('lerr').textContent = 'Senha incorreta.'; return; }
+  } catch (err) { $('lerr').textContent = 'Não consegui falar com a API. Confira o config.js.'; return; }
+  KEY = k; try { sessionStorage.setItem('pkey', k); } catch (e) {}
+  start();
+};
+(async () => { if (KEY && await tryLogin(KEY).catch(() => false)) start(); })();
+
+/* ---------- carregar ---------- */
+async function start() {
+  $('login').hidden = true;
+  $('pf').src = 'presenter.html?preview=1';
+  try {
+    const r = await (await fetch(API + '?action=deck_full&key=' + encodeURIComponent(KEY) + '&t=' + Date.now(), { cache: 'no-store' })).json();
+    serverPolls = r.polls || {};
+    savedDeck = r.deck || null;
+  } catch (e) { setStatus('Erro ao carregar da API.', 'err'); return; }
+  maybeReady();
+}
+addEventListener('message', e => {
+  if (e.origin !== location.origin || !e.data || e.data.type !== 'ready') return;
+  defaults = e.data.slides; if (e.data.arts) arts = e.data.arts;
+  if (deck) show(); else maybeReady();
+});
+function maybeReady() {
+  if (!defaults || savedDeck === undefined) return;
+  deck = savedDeck
+    ? JSON.parse(JSON.stringify(savedDeck))
+    : { slides: JSON.parse(JSON.stringify(defaults)), polls: JSON.parse(JSON.stringify(serverPolls)), cover: {} };
+  deck.cover = deck.cover || {};
+  sel = 0; dirty = false;
+  setStatus(savedDeck ? 'Versão editada carregada.' : 'Versão padrão carregada.');
+  renderAll();
+}
+
+/* ---------- status / salvar ---------- */
+function setStatus(t, cls = '') { const s = $('status'); s.textContent = t; s.className = cls; }
+function touch() { dirty = true; $('bSave').disabled = false; setStatus('Alterações não salvas', 'dirty'); renderList(); show(); }
+addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+$('bSave').onclick = async () => {
+  $('bSave').disabled = true; setStatus('Salvando…');
+  try {
+    const body = new URLSearchParams({ action: 'deck_save', key: KEY, deck: JSON.stringify(deck) });
+    const j = await (await fetch(API, { method: 'POST', body })).json();
+    if (!j.ok) { setStatus('Não salvou: ' + (j.detail || j.error), 'err'); $('bSave').disabled = false; return; }
+    dirty = false; savedDeck = JSON.parse(JSON.stringify(deck));
+    setStatus('✅ Salvo! ' + j.slides + ' slides, ' + j.polls + ' perguntas. Recarregue a apresentação (Ctrl+F5).');
+  } catch (e) { setStatus('Erro de conexão ao salvar.', 'err'); $('bSave').disabled = false; }
+};
+$('bReset').onclick = async () => {
+  if (!confirm('Apagar todas as edições e voltar para a apresentação original?')) return;
+  const body = new URLSearchParams({ action: 'deck_reset', key: KEY });
+  await fetch(API, { method: 'POST', body });
+  savedDeck = null; dirty = false; $('bSave').disabled = true;
+  const r = await (await fetch(API + '?action=deck_full&key=' + encodeURIComponent(KEY) + '&t=' + Date.now(), { cache: 'no-store' })).json();
+  serverPolls = r.polls || {};
+  maybeReady(); setStatus('Padrão restaurado.');
+};
+$('bOpen').onclick = () => window.open('presenter.html', '_blank');
+
+/* ---------- lista ---------- */
+function label(sl) {
+  if (sl.type === 'scene') return [sl.tag || 'Cena', (sl.text || '').replace(/\*\*/g, '').slice(0, 60)];
+  if (sl.type === 'poll') { const p = deck.polls[sl.poll] || {}; return [(p.correct !== undefined && p.correct !== null) ? 'Quiz' : 'Votação', p.question || '(sem texto)']; }
+  if (sl.type === 'text') return [sl.title || 'Texto', sl.tag || ''];
+  if (sl.type === 'cover') return ['Capa', deck.cover.title || window.APP.COVER.title];
+  return [NAME[sl.type], ''];
+}
+function renderAll() { renderList(); renderForm(); show(); }
+function renderList() {
+  const box = $('items'); box.innerHTML = '';
+  deck.slides.forEach((sl, i) => {
+    const [a, b] = label(sl);
+    const d = document.createElement('div');
+    d.className = 'item' + (i === sel ? ' sel' : ''); d.draggable = true; d.dataset.i = i;
+    d.innerHTML = `<span class="n">${i + 1}</span><span class="ic">${ICON[sl.type]}</span><span class="lb">${esc(a)}<small>${esc(b)}</small></span>`;
+    d.onclick = () => { sel = i; renderAll(); };
+    d.ondragstart = e => { e.dataTransfer.setData('text/plain', i); };
+    d.ondragover = e => { e.preventDefault(); d.classList.add('drop'); };
+    d.ondragleave = () => d.classList.remove('drop');
+    d.ondrop = e => { e.preventDefault(); d.classList.remove('drop'); move(+e.dataTransfer.getData('text/plain'), i); };
+    box.appendChild(d);
+  });
+}
+function move(from, to) {
+  if (from === to || isNaN(from)) return;
+  const [it] = deck.slides.splice(from, 1);
+  deck.slides.splice(to, 0, it);
+  sel = to; touch(); renderForm();
+}
+function newPollId() { let n = 1; while (deck.polls['q' + n]) n++; return 'q' + n; }
+$('bAdd').onclick = () => {
+  const t = $('addType').value;
+  let sl;
+  if (t === 'scene') sl = { type: 'scene', art: 's1', tag: 'Scene', text: 'Write the story here…' };
+  else if (t === 'quiz' || t === 'vote') {
+    const id = newPollId();
+    deck.polls[id] = t === 'quiz' ? { question: 'New question?', options: ['Option A', 'Option B', 'Option C'], correct: 0 }
+                                  : { question: 'What do you think?', options: ['Yes', 'No'] };
+    sl = { type: 'poll', poll: id };
+  }
+  else if (t === 'text') sl = { type: 'text', tag: 'Vocabulary', title: 'Key words', body: 'parking lot: estacionamento\nsecurity guard: vigia' };
+  else sl = { type: t };
+  deck.slides.splice(sel + 1, 0, sl); sel = sel + 1; touch(); renderForm();
+};
+
+/* ---------- formulário ---------- */
+function renderForm() {
+  const f = $('form'), sl = deck.slides[sel];
+  if (!sl) { f.innerHTML = ''; return; }
+  const i = sel, last = deck.slides.length - 1;
+  let h = `<h2>${ICON[sl.type]} Slide ${i + 1}: ${NAME[sl.type]}</h2>
+    <div class="tools"><button data-a="up" ${i === 0 ? 'disabled' : ''}>↑ Subir</button><button data-a="down" ${i === last ? 'disabled' : ''}>↓ Descer</button>
+    <button data-a="dup">⧉ Duplicar</button><button data-a="del" class="danger">🗑 Apagar</button></div>`;
+  if (sl.type === 'cover') {
+    const C = { ...window.APP.COVER, ...deck.cover };
+    [['title', 'Título'], ['student', 'Aluno'], ['teacher', 'Professora'], ['course', 'Disciplina'], ['university', 'Universidade'], ['class', 'Turma']]
+      .forEach(([k, l]) => { h += `<label>${l}</label><input data-c="${k}" value="${esc(C[k])}">`; });
+  } else if (sl.type === 'scene') {
+    h += `<label>Etiqueta</label><input data-k="tag" value="${esc(sl.tag)}">
+      <label>Ilustração</label><select data-k="art">${arts.map(a => `<option value="${a}" ${a === sl.art ? 'selected' : ''}>${a.toUpperCase()} · ${esc(ART_NAMES[a] || a)}</option>`).join('')}</select>
+      <label>Texto da cena</label><textarea data-k="text" rows="9">${esc(sl.text)}</textarea>
+      <div class="hint">Use <b>**negrito**</b> para destacar e “aspas” para as falas (ficam laranja).</div>
+      <label class="check"><input type="checkbox" data-k="long" ${sl.long ? 'checked' : ''}> Texto longo (ilustração menor)</label>`;
+  } else if (sl.type === 'poll') {
+    const p = deck.polls[sl.poll];
+    const quiz = p.correct !== undefined && p.correct !== null;
+    h += `<label>Pergunta</label><input data-p="question" value="${esc(p.question)}">
+      <label>Opções ${quiz ? '(marque a certa)' : ''}</label>
+      ${p.options.map((o, k) => `<div class="opt">${quiz ? `<input type="radio" name="cor" data-cor="${k}" ${p.correct === k ? 'checked' : ''} title="Resposta certa">` : ''}
+        <input type="text" data-o="${k}" value="${esc(o)}"><button data-rm="${k}" ${p.options.length <= 2 ? 'disabled' : ''}>✕</button></div>`).join('')}
+      <button data-a="addopt" ${p.options.length >= 6 ? 'disabled' : ''}>+ Opção</button>
+      <label class="check"><input type="checkbox" data-a="quiz" ${quiz ? 'checked' : ''}> Quiz: tem resposta certa e vale pontos</label>
+      <div class="hint">Sem marcar = votação de opinião (não entra no ranking). Resposta certa vale de 500 a 1000 pontos, conforme a rapidez.</div>`;
+  } else if (sl.type === 'text') {
+    h += `<label>Etiqueta</label><input data-k="tag" value="${esc(sl.tag)}">
+      <label>Título</label><input data-k="title" value="${esc(sl.title)}">
+      <label>Conteúdo</label><textarea data-k="body" rows="9">${esc(sl.body)}</textarea>
+      <div class="hint">Uma linha por item. Use <b>palavra: tradução</b> para montar uma lista de vocabulário em duas colunas.</div>`;
+  } else {
+    h += `<p class="hint">Este slide não tem campos para editar. ${sl.type === 'join' ? 'Mostra o QR code e os apelidos de quem entrou.' : sl.type === 'rank' ? 'Mostra o pódio com os pontos do quiz.' : 'Tela final de agradecimento.'}</p>`;
+  }
+  f.innerHTML = h;
+
+  f.querySelectorAll('[data-k]').forEach(el => el.addEventListener(el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : 'input', () => {
+    sl[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value; touch();
+  }));
+  f.querySelectorAll('[data-c]').forEach(el => el.addEventListener('input', () => { deck.cover[el.dataset.c] = el.value; touch(); }));
+  if (sl.type === 'poll') {
+    const p = deck.polls[sl.poll];
+    f.querySelectorAll('[data-p]').forEach(el => el.addEventListener('input', () => { p.question = el.value; touch(); }));
+    f.querySelectorAll('[data-o]').forEach(el => el.addEventListener('input', () => { p.options[+el.dataset.o] = el.value; touch(); }));
+    f.querySelectorAll('[data-cor]').forEach(el => el.addEventListener('change', () => { p.correct = +el.dataset.cor; touch(); }));
+    f.querySelectorAll('[data-rm]').forEach(el => el.onclick = () => {
+      const k = +el.dataset.rm; p.options.splice(k, 1);
+      if (p.correct !== undefined && p.correct !== null) p.correct = p.correct === k ? 0 : p.correct > k ? p.correct - 1 : p.correct;
+      touch(); renderForm();
+    });
+  }
+  f.querySelectorAll('[data-a]').forEach(el => {
+    const a = el.dataset.a;
+    if (a === 'quiz') { el.onchange = () => { const p = deck.polls[sl.poll]; if (el.checked) p.correct = 0; else delete p.correct; touch(); renderForm(); }; return; }
+    el.onclick = () => {
+      if (a === 'up') move(i, i - 1);
+      else if (a === 'down') move(i, i + 1);
+      else if (a === 'dup') {
+        const c = JSON.parse(JSON.stringify(sl));
+        if (c.type === 'poll') { const id = newPollId(); deck.polls[id] = JSON.parse(JSON.stringify(deck.polls[sl.poll])); c.poll = id; }
+        deck.slides.splice(i + 1, 0, c); sel = i + 1; touch(); renderForm();
+      } else if (a === 'del') {
+        if (deck.slides.length <= 1) return;
+        if (!confirm('Apagar este slide?')) return;
+        deck.slides.splice(i, 1);
+        if (sl.type === 'poll' && !deck.slides.some(x => x.poll === sl.poll)) delete deck.polls[sl.poll];
+        sel = Math.min(i, deck.slides.length - 1); touch(); renderForm();
+      } else if (a === 'addopt') { deck.polls[sl.poll].options.push('New option'); touch(); renderForm(); }
+    };
+  });
+}
+
+/* ---------- prévia ---------- */
+let showT = null;
+function show() {
+  clearTimeout(showT);
+  showT = setTimeout(() => {
+    if (!deck) return;
+    const pub = {};
+    Object.entries(deck.polls).forEach(([id, p]) => { pub[id] = { question: p.question, options: p.options, quiz: p.correct !== undefined && p.correct !== null }; });
+    $('pf').contentWindow?.postMessage({ type: 'show', deck: { slides: deck.slides, polls: pub, cover: deck.cover }, index: sel }, location.origin);
+    $('pnum').textContent = 'Slide ' + (sel + 1) + ' de ' + deck.slides.length;
+  }, 120);
+}
+</script>
+</body>
+</html>

@@ -38,6 +38,36 @@ try {
         case 'config':
             out(['ok' => true, 'polls' => public_polls(), 'storage' => use_db() ? 'mysql' : 'json']);
 
+        // Apresentação editada (pública: sem as respostas certas)
+        case 'deck':
+            $d = saved_deck();
+            out(['ok' => true, 'deck' => $d ? ['slides' => $d['slides'], 'cover' => $d['cover'] ?? [], 'polls' => public_polls()] : null]);
+
+        // Editor: apresentação completa, com respostas certas
+        case 'deck_full':
+            if (!is_presenter()) {
+                out(['ok' => false, 'error' => 'forbidden'], 403);
+            }
+            out(['ok' => true, 'deck' => saved_deck(), 'polls' => polls()]);
+
+        // Editor: salvar / restaurar o padrão
+        case 'deck_save':
+        case 'deck_reset':
+            if (!is_presenter() || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+                out(['ok' => false, 'error' => 'forbidden'], 403);
+            }
+            if ($action === 'deck_reset') {
+                save_deck(null);
+                out(['ok' => true]);
+            }
+            try {
+                $deck = clean_deck((array)json_decode((string)($_POST['deck'] ?? ''), true));
+            } catch (InvalidArgumentException $e) {
+                out(['ok' => false, 'error' => 'invalid', 'detail' => $e->getMessage()], 400);
+            }
+            save_deck($deck);
+            out(['ok' => true, 'slides' => count($deck['slides']), 'polls' => count($deck['polls'])]);
+
         // Confere a senha do apresentador
         case 'auth':
             out(['ok' => is_presenter()], is_presenter() ? 200 : 403);
