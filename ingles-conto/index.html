@@ -6,8 +6,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>Vote</title>
-<script src="config.js?v=20261130090405"></script>
-<script src="sfx.js?v=20261130090405"></script>
+<script src="config.js?v=20261130112003"></script>
+<script src="sfx.js?v=20261130112003"></script>
 <script src="confetti.js?v=20261129201835"></script>
 <style>
   :root { --bg:#14213d; --card:#1f2f55; --text:#f5f5f5; --muted:#a9b4cc; --accent:#fca311; --ok:#2ecc71; }
@@ -55,6 +55,9 @@
   .rankcard .medal { font-size:4.5rem; }
   .rankcard .pos { font-size:3rem; font-weight:900; color:var(--accent); margin:6px 0; }
   .rankcard p { color:var(--muted); font-size:1.1rem; margin:6px 0; }
+  .story { display:block; margin:22px 0 6px; padding:15px; border-radius:14px; background:var(--accent); color:#14213d; font-weight:800; font-size:1.1rem; text-decoration:none; text-align:center; }
+  .langs { font-size:.9rem; color:var(--muted); }
+  .langs a { color:var(--text); margin:0 6px; }
   .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--ok); margin-right:6px; animation:p 1.6s infinite; }
   @keyframes p { 50% { opacity:.3; } }
 </style>
@@ -86,6 +89,7 @@
           champ: 'You are the champion! 🎉', podium: 'You are on the podium! 🎉', thanks: 'Thanks for playing! 🏍️',
           listen: 'Listen to the story…<br>The next question will appear here.', noAns: "⏰ You didn't answer", ok: n => '✅ Correct! +' + n + ' points',
           wrong: '❌ Wrong answer', look: 'Look at the screen! 📺', closed: 'Voting is closed.<br>Look at the screen!', sent: 'Vote sent! ✔ You can change it.',
+          story: '📖 Download the full story (PDF)', others: 'Other languages:',
           late: 'Time is up! Voting is closed.', newGame: 'New game! Enter your nickname to play. 🎮', removed: 'Your nickname was removed. Choose another one.', title: 'Vote' },
     pt: { live: 'Votação ao vivo', tap: '🔊 Toque aqui para ligar os sons do jogo', hi: 'Oi', change: 'trocar', nickQ: 'Qual é o seu apelido?',
           join: 'Entrar na história 🏍️', hint: 'Seu apelido vai aparecer na tela. Seja legal! 😉', min2: 'Pelo menos 2 letras, por favor.',
@@ -94,6 +98,7 @@
           champ: 'Você é o campeão! 🎉', podium: 'Você está no pódio! 🎉', thanks: 'Obrigado por jogar! 🏍️',
           listen: 'Ouça a história…<br>A próxima pergunta vai aparecer aqui.', noAns: '⏰ Você não respondeu', ok: n => '✅ Certo! +' + n + ' pontos',
           wrong: '❌ Resposta errada', look: 'Olhe para a tela! 📺', closed: 'Votação encerrada.<br>Olhe para a tela!', sent: 'Voto enviado! ✔ Você pode trocar.',
+          story: '📖 Baixar o conto completo (PDF)', others: 'Outros idiomas:',
           late: 'O tempo acabou! Votação encerrada.', newGame: 'Nova partida! Digite seu apelido para jogar. 🎮', removed: 'Seu apelido foi removido. Escolha outro.', title: 'Votação' },
     es: { live: 'Votación en vivo', tap: '🔊 Toca aquí para activar los sonidos del juego', hi: 'Hola', change: 'cambiar', nickQ: '¿Cuál es tu apodo?',
           join: 'Entrar en la historia 🏍️', hint: 'Tu apodo aparecerá en la pantalla. ¡Sé amable! 😉', min2: 'Al menos 2 letras, por favor.',
@@ -102,6 +107,7 @@
           champ: '¡Eres el campeón! 🎉', podium: '¡Estás en el podio! 🎉', thanks: '¡Gracias por jugar! 🏍️',
           listen: 'Escucha la historia…<br>La próxima pregunta aparecerá aquí.', noAns: '⏰ No respondiste', ok: n => '✅ ¡Correcto! +' + n + ' puntos',
           wrong: '❌ Respuesta incorrecta', look: '¡Mira la pantalla! 📺', closed: 'Votación cerrada.<br>¡Mira la pantalla!', sent: '¡Voto enviado! ✔ Puedes cambiarlo.',
+          story: '📖 Descargar el cuento completo (PDF)', others: 'Otros idiomas:',
           late: '¡Se acabó el tiempo! Votación cerrada.', newGame: '¡Nueva partida! Escribe tu apodo para jugar. 🎮', removed: 'Tu apodo fue eliminado. Elige otro.', title: 'Votación' },
   };
   let lang = 'en';
@@ -187,15 +193,23 @@
 
   const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+  // conto completo em PDF, no fim do jogo (idioma da apresentação + links para os outros)
+  function storyLinks() {
+    const flags = { en: '🇺🇸 English', pt: '🇧🇷 Português', es: '🇪🇸 Español' };
+    return '<a class="story" href="conto-' + lang + '.pdf" target="_blank" rel="noopener" download="The Missing Motorbike (' + lang.toUpperCase() + ').pdf">' + t('story') + '</a>' +
+      '<p class="langs">' + t('others') + Object.keys(flags).filter(k => k !== lang)
+        .map(k => ' <a href="conto-' + k + '.pdf" target="_blank" rel="noopener">' + flags[k] + '</a>').join('') + '</p>';
+  }
+
   function render(s) {
     if (s.active === 'rank') {
       const r = s.myRank;
       app.className = 'card rankcard';
-      if (!r) { app.innerHTML = '<div class="medal">🏁</div><p>' + t('rankWait') + '</p>'; return; }
+      if (!r) { app.innerHTML = '<div class="medal">🏁</div><p>' + t('rankWait') + '</p>' + storyLinks(); return; }
       const medal = ['🥇', '🥈', '🥉'][r.pos - 1] || '🎖️';
       app.innerHTML = '<div class="medal">' + medal + '</div><div class="pos">#' + r.pos + '</div>' +
         '<p>' + t('of')(r.of) + '</p><p><b style="color:var(--text)">' + r.pts + ' ' + t('points') + '</b> · ' + r.ok + ' ' + t('correct') + ' ✅</p>' +
-        '<p style="margin-top:16px">' + (r.pos === 1 ? t('champ') : r.pos <= 3 ? t('podium') : t('thanks')) + '</p>';
+        '<p style="margin-top:16px">' + (r.pos === 1 ? t('champ') : r.pos <= 3 ? t('podium') : t('thanks')) + '</p>' + storyLinks();
       return;
     }
     if (!s.active || !s.poll) {
@@ -321,7 +335,7 @@
   poll_(); setInterval(poll_, 1500);
 
   // atualização automática: se o site mudou no GitHub, recarrega sozinho (apelido e partida ficam salvos)
-  const APP_VERSION = '20261130090405';
+  const APP_VERSION = '20261130112003';
   async function checkVersion() {
     try {
       const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });

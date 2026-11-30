@@ -51,6 +51,8 @@ Confete: no pódio do ranking, no celular de quem acerta o quiz e no celular dos
 
 Idiomas: bandeira no canto superior direito (ou tecla **L**) troca entre 🇺🇸 inglês, 🇧🇷 português e 🇪🇸 espanhol: cenas, vocabulário, títulos, balões das ilustrações, perguntas e mensagens dos celulares (que acompanham a apresentação) e o .pptx. As traduções padrão vêm prontas; no editor, o seletor "Editando: tradução PT/ES" edita cada idioma. As traduções das perguntas ficam em `hostinger-api/polls.php` (`i18n`).
 
+Conto em PDF: quando o ranking aparece, cada celular mostra o botão "📖 Baixar o conto completo (PDF)" no idioma da apresentação, com links para as outras versões (`conto-en.pdf`, `conto-pt.pdf`, `conto-es.pdf`: capa, palavras-chave e as 8 cenas ilustradas). Os PDFs são arquivos fixos: se o texto do conto mudar no editor, é preciso gerá-los de novo.
+
 Modo claro/escuro: tecla **C** (ou botão no rodapé); a escolha fica salva no navegador. O claro ajuda em sala muito iluminada ou projetor fraco.
 
 Teclas na apresentação: Home volta ao início · → avança · ← volta · R mostra resultado · O reabre votação (com tempo novo) · M som · F tela cheia.
