@@ -921,9 +921,19 @@ document.getElementById('bReset').onclick = async () => {
   if (window.confirm('Zerar todos os votos?')) { await control('reset'); state = {}; render(); }
 };
 
+// versão salva antes das traduções: usa a tradução padrão quando o texto em inglês é o original
+function mergeDefaultI18n(slides) {
+  slides.forEach(sl => {
+    if (sl.i18n) return;
+    const d = DEFAULT_SLIDES.find(x => x.type === sl.type && x.i18n &&
+      (sl.type === 'scene' ? x.text === sl.text : sl.type === 'text' ? x.title === sl.title && x.body === sl.body : false));
+    if (d) sl.i18n = JSON.parse(JSON.stringify(d.i18n));
+  });
+  return slides;
+}
 function applyDeck(d) {
   if (!d) return;
-  if (Array.isArray(d.slides) && d.slides.length) SLIDES = d.slides;
+  if (Array.isArray(d.slides) && d.slides.length) SLIDES = mergeDefaultI18n(d.slides);
   if (d.polls) CFG.polls = d.polls;
   if (d.cover) { CFG.cover = { ...window.APP.COVER }; Object.entries(d.cover).forEach(([k, v]) => { if (v) CFG.cover[k] = v; }); }
   idx = Math.min(idx, SLIDES.length - 1);

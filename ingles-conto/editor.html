@@ -161,6 +161,17 @@ function maybeReady() {
   deck = savedDeck
     ? JSON.parse(JSON.stringify(savedDeck))
     : { slides: JSON.parse(JSON.stringify(defaults)), polls: JSON.parse(JSON.stringify(serverPolls)), cover: {} };
+  // versão salva antes das traduções: completa com as traduções padrão onde o texto original não mudou
+  deck.slides.forEach(sl => {
+    if (sl.i18n) return;
+    const d = defaults.find(x => x.type === sl.type && x.i18n &&
+      (sl.type === 'scene' ? x.text === sl.text : sl.type === 'text' ? x.title === sl.title && x.body === sl.body : false));
+    if (d) sl.i18n = JSON.parse(JSON.stringify(d.i18n));
+  });
+  Object.entries(deck.polls).forEach(([id, p]) => {
+    const sp = serverPolls[id];
+    if (!p.i18n && sp && sp.i18n && sp.question === p.question) p.i18n = JSON.parse(JSON.stringify(sp.i18n));
+  });
   deck.cover = deck.cover || {};
   sel = 0; dirty = false;
   setStatus(savedDeck ? 'Versão editada carregada.' : 'Versão padrão carregada.');

@@ -33,12 +33,20 @@ function polls(): array
 {
     static $p = null;
     if ($p === null) {
+        $file = __DIR__ . '/polls.php';
+        $base = is_file($file) ? (require $file) : (defined('POLLS') ? POLLS : []);
         $deck = saved_deck();
         if ($deck && !empty($deck['polls'])) {
             $p = $deck['polls'];
+            // versão salva antes das traduções: usa a tradução do polls.php se a pergunta em inglês é a mesma
+            foreach ($p as $id => $q) {
+                if (empty($q['i18n']) && isset($base[$id]['i18n']) && ($base[$id]['question'] ?? null) === ($q['question'] ?? '')
+                    && count($base[$id]['options'] ?? []) === count($q['options'] ?? [])) {
+                    $p[$id]['i18n'] = $base[$id]['i18n'];
+                }
+            }
         } else {
-            $file = __DIR__ . '/polls.php';
-            $p    = is_file($file) ? (require $file) : (defined('POLLS') ? POLLS : []);
+            $p = $base;
         }
     }
     return $p;
