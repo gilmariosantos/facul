@@ -77,6 +77,8 @@
   <h1>✏️ Editor</h1>
   <span id="status">Carregando…</span>
   <span class="sp"></span>
+  <select id="elang" title="Idioma que você está editando" style="width:auto">
+    <option value="en">🇺🇸 Editando: English (original)</option><option value="pt">🇧🇷 Editando: tradução PT</option><option value="es">🇪🇸 Editando: tradução ES</option></select>
   <button id="bOpen">▶ Abrir apresentação</button>
   <button id="bReset" class="danger">Restaurar padrão</button>
   <button id="bSave" class="primary" disabled>💾 Salvar</button>
@@ -238,6 +240,48 @@ $('bAdd').onclick = () => {
 };
 
 /* ---------- formulário ---------- */
+/* ---------- traduções (PT / ES) ---------- */
+let ELANG = 'en';
+$('elang').onchange = () => { ELANG = $('elang').value; renderForm(); show(); };
+const DEF_L = {
+  pt: { cover: { tag: 'Um conto curto', title: 'A MOTO DESAPARECIDA' }, join: { tag: 'Entre na história', title: 'Pegue o celular\ne escaneie o código!' },
+        rank: { tag: 'Ranking final', title: '🏆 E os vencedores são…' }, end: { tag: 'Fim', title: 'Obrigado!', subtitle: 'Alguma pergunta? 🏍️' } },
+  es: { cover: { tag: 'Un cuento corto', title: 'LA MOTO DESAPARECIDA' }, join: { tag: 'Únete a la historia', title: '¡Toma tu celular\ny escanea el código!' },
+        rank: { tag: 'Ranking final', title: '🏆 Y los ganadores son…' }, end: { tag: 'Fin', title: '¡Gracias!', subtitle: '¿Alguna pregunta? 🏍️' } },
+};
+const FIELDS = { cover: [['tag', 'Etiqueta'], ['title', 'Título']], join: [['tag', 'Etiqueta'], ['title', 'Título', 1]], rank: [['tag', 'Etiqueta'], ['title', 'Título']],
+  end: [['tag', 'Etiqueta'], ['title', 'Título'], ['subtitle', 'Subtítulo']], scene: [['tag', 'Etiqueta'], ['text', 'Texto da cena', 9]], text: [['tag', 'Etiqueta'], ['title', 'Título'], ['body', 'Conteúdo', 9]] };
+function renderTranslation(f, sl, h) {
+  const L = ELANG, flag = { pt: '🇧🇷 português', es: '🇪🇸 espanhol' }[L];
+  h += `<div class="hint" style="margin:4px 0 6px;padding:10px 12px;background:var(--panel);border-radius:8px">Editando a <b>tradução em ${flag}</b>. A ordem, as ilustrações, as notas e as respostas certas são as do original em inglês. Campo vazio = usa o padrão (ou o inglês).</div>`;
+  const cur = sl.i18n?.[L] || {};
+  if (sl.type === 'poll') {
+    const p = deck.polls[sl.poll], t = p.i18n?.[L] || {};
+    h += `<label>Pergunta <small>(original: ${esc(p.question)})</small></label><input data-tq value="${esc(t.question || '')}" placeholder="${esc(p.question)}">
+      <label>Opções</label>${p.options.map((o, k) => `<div class="opt"><input type="text" data-to="${k}" value="${esc(t.options?.[k] || '')}" placeholder="${esc(o)}">
+      ${p.correct === k ? '<span title="Resposta certa">✅</span>' : ''}</div>`).join('')}`;
+  } else if (FIELDS[sl.type]) {
+    FIELDS[sl.type].forEach(([k, label, rows]) => {
+      const ph = DEF_L[L]?.[sl.type]?.[k] || (k === 'title' && sl.type === 'cover' ? (deck.cover.title || window.APP.COVER.title) : sl[k]) || '';
+      const val = cur[k] ?? (DEF_L[L]?.[sl.type]?.[k] || '');
+      h += rows
+        ? `<label>${label}</label><textarea data-t="${k}" rows="${rows === 1 ? 2 : rows}" style="min-height:${rows === 1 ? 60 : 120}px" placeholder="${esc(ph)}">${esc(val)}</textarea>`
+        : `<label>${label}</label><input data-t="${k}" value="${esc(val)}" placeholder="${esc(ph)}">`;
+    });
+    if (sl.type === 'scene' || sl.type === 'text') h += `<div class="hint">Original: ${esc(sl.type === 'scene' ? sl.text : sl.title)}</div>`;
+  } else h += `<p class="hint">Este slide não tem texto para traduzir.</p>`;
+  f.innerHTML = h;
+  const put = (k, v) => { sl.i18n = sl.i18n || {}; sl.i18n[L] = sl.i18n[L] || {}; sl.i18n[L][k] = v; touch(); };
+  f.querySelectorAll('[data-t]').forEach(el => el.addEventListener('input', () => put(el.dataset.t, el.value)));
+  if (sl.type === 'poll') {
+    const p = deck.polls[sl.poll];
+    const tp = () => { p.i18n = p.i18n || {}; p.i18n[L] = p.i18n[L] || { question: '', options: p.options.map(() => '') }; return p.i18n[L]; };
+    f.querySelector('[data-tq]').addEventListener('input', e => { tp().question = e.target.value; touch(); });
+    f.querySelectorAll('[data-to]').forEach(el => el.addEventListener('input', () => { const t = tp(); t.options = t.options || []; t.options[+el.dataset.to] = el.value; touch(); }));
+  }
+  bindTools(f, sl);
+}
+
 function renderForm() {
   const f = $('form'), sl = deck.slides[sel];
   if (!sl) { f.innerHTML = ''; return; }
@@ -245,6 +289,7 @@ function renderForm() {
   let h = `<h2>${ICON[sl.type]} Slide ${i + 1}: ${NAME[sl.type]}</h2>
     <div class="tools"><button data-a="up" ${i === 0 ? 'disabled' : ''}>↑ Subir</button><button data-a="down" ${i === last ? 'disabled' : ''}>↓ Descer</button>
     <button data-a="dup">⧉ Duplicar</button><button data-a="del" class="danger">🗑 Apagar</button></div>`;
+  if (ELANG !== 'en') return renderTranslation(f, sl, h);
   const DEF = {
     cover: { tag: 'A short story' },
     join:  { tag: 'Join the story', title: 'Take your phone\nand scan the code!' },
@@ -307,6 +352,11 @@ function renderForm() {
       touch(); renderForm();
     });
   }
+  bindTools(f, sl);
+}
+
+function bindTools(f, sl) {
+  const i = sel;
   f.querySelectorAll('[data-a]').forEach(el => {
     const a = el.dataset.a;
     if (a === 'quiz') { el.onchange = () => { const p = deck.polls[sl.poll]; if (el.checked) p.correct = 0; else delete p.correct; touch(); renderForm(); }; return; }
@@ -335,8 +385,8 @@ function show() {
   showT = setTimeout(() => {
     if (!deck) return;
     const pub = {};
-    Object.entries(deck.polls).forEach(([id, p]) => { pub[id] = { question: p.question, options: p.options, quiz: p.correct !== undefined && p.correct !== null }; });
-    $('pf').contentWindow?.postMessage({ type: 'show', deck: { slides: deck.slides, polls: pub, cover: deck.cover }, index: sel }, location.origin);
+    Object.entries(deck.polls).forEach(([id, p]) => { pub[id] = { question: p.question, options: p.options, i18n: p.i18n, quiz: p.correct !== undefined && p.correct !== null }; });
+    $('pf').contentWindow?.postMessage({ type: 'show', deck: { slides: deck.slides, polls: pub, cover: deck.cover }, index: sel, lang: ELANG }, location.origin);
     $('pnum').textContent = 'Slide ' + (sel + 1) + ' de ' + deck.slides.length;
   }, 120);
 }

@@ -56,6 +56,7 @@
   <button data-c="export">📥 Exportar</button>
   <button data-c="pptx">💾 .pptx</button>
   <button data-c="theme">☀️/🌙</button>
+  <button data-l="en">🇺🇸</button><button data-l="pt">🇧🇷</button><button data-l="es">🇪🇸</button>
 </footer>
 <div id="off">Abra a apresentação (presenter.html) neste mesmo navegador.<br>Esta tela acompanha os slides e controla a apresentação.</div>
 
@@ -84,6 +85,7 @@ chan.postMessage({ type: 'hello' });
 setInterval(() => { if (Date.now() - last > 6000) { chan.postMessage({ type: 'hello' }); if (Date.now() - last > 12000) $('off').style.display = 'grid'; } }, 3000);
 
 document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => send(b.dataset.c));
+document.querySelectorAll('[data-l]').forEach(b => b.onclick = () => chan.postMessage({ type: 'cmd', cmd: 'lang', lang: b.dataset.l }));
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (['arrowright', 'pagedown', ' ', 'enter'].includes(k)) { e.preventDefault(); send('next'); }

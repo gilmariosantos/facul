@@ -6,8 +6,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#14213d">
 <title>Vote</title>
-<script src="config.js?v=20261129210205"></script>
-<script src="sfx.js?v=20261129210205"></script>
+<script src="config.js?v=20261130090405"></script>
+<script src="sfx.js?v=20261130090405"></script>
 <script src="confetti.js?v=20261129201835"></script>
 <style>
   :root { --bg:#14213d; --card:#1f2f55; --text:#f5f5f5; --muted:#a9b4cc; --accent:#fca311; --ok:#2ecc71; }
@@ -63,10 +63,10 @@
 <header style="position:relative">
   <button id="mute" aria-label="Sound"></button>
   <h1 id="ttl"></h1>
-  <p><span class="dot"></span>Live voting</p>
+  <p><span class="dot"></span><span id="live">Live voting</span></p>
   <p class="who" id="who" hidden></p>
 </header>
-<div id="tap" hidden>🔊 Tap here to turn on the game sounds</div>
+<div id="tap" hidden></div>
 <main><div id="app" class="card wait"><div class="big">⏳</div><p>Connecting…</p></div></main>
 
 <script>
@@ -74,9 +74,46 @@
   const app = document.getElementById('app');
   const API = window.APP.API_URL;
   document.getElementById('ttl').textContent = window.APP.COVER.title;
-  document.title = window.APP.COVER.title + ' — Vote';
   let token = null, lastKey = '', sending = false, nick = '', editing = false, joinedOnce = false, lastState = null;
   let prev = null, offset = 0, unlocked = false, rejoining = false;
+
+  // idioma: segue a apresentação (o servidor manda em cada consulta)
+  const T = {
+    en: { live: 'Live voting', tap: '🔊 Tap here to turn on the game sounds', hi: 'Hi', change: 'change', nickQ: "What's your nickname?",
+          join: 'Join the story 🏍️', hint: 'Your nickname will appear on the screen. Be nice! 😉', min2: 'At least 2 letters, please.',
+          banned: 'This nickname is not allowed. Choose another one.', conn: 'Connection error. Try again.',
+          rankWait: 'Final ranking!<br>Look at the screen.', of: n => 'of ' + n + ' players', points: 'points', correct: 'correct',
+          champ: 'You are the champion! 🎉', podium: 'You are on the podium! 🎉', thanks: 'Thanks for playing! 🏍️',
+          listen: 'Listen to the story…<br>The next question will appear here.', noAns: "⏰ You didn't answer", ok: n => '✅ Correct! +' + n + ' points',
+          wrong: '❌ Wrong answer', look: 'Look at the screen! 📺', closed: 'Voting is closed.<br>Look at the screen!', sent: 'Vote sent! ✔ You can change it.',
+          late: 'Time is up! Voting is closed.', newGame: 'New game! Enter your nickname to play. 🎮', removed: 'Your nickname was removed. Choose another one.', title: 'Vote' },
+    pt: { live: 'Votação ao vivo', tap: '🔊 Toque aqui para ligar os sons do jogo', hi: 'Oi', change: 'trocar', nickQ: 'Qual é o seu apelido?',
+          join: 'Entrar na história 🏍️', hint: 'Seu apelido vai aparecer na tela. Seja legal! 😉', min2: 'Pelo menos 2 letras, por favor.',
+          banned: 'Esse apelido não é permitido. Escolha outro.', conn: 'Erro de conexão. Tente de novo.',
+          rankWait: 'Ranking final!<br>Olhe para a tela.', of: n => 'de ' + n + ' jogadores', points: 'pontos', correct: 'acertos',
+          champ: 'Você é o campeão! 🎉', podium: 'Você está no pódio! 🎉', thanks: 'Obrigado por jogar! 🏍️',
+          listen: 'Ouça a história…<br>A próxima pergunta vai aparecer aqui.', noAns: '⏰ Você não respondeu', ok: n => '✅ Certo! +' + n + ' pontos',
+          wrong: '❌ Resposta errada', look: 'Olhe para a tela! 📺', closed: 'Votação encerrada.<br>Olhe para a tela!', sent: 'Voto enviado! ✔ Você pode trocar.',
+          late: 'O tempo acabou! Votação encerrada.', newGame: 'Nova partida! Digite seu apelido para jogar. 🎮', removed: 'Seu apelido foi removido. Escolha outro.', title: 'Votação' },
+    es: { live: 'Votación en vivo', tap: '🔊 Toca aquí para activar los sonidos del juego', hi: 'Hola', change: 'cambiar', nickQ: '¿Cuál es tu apodo?',
+          join: 'Entrar en la historia 🏍️', hint: 'Tu apodo aparecerá en la pantalla. ¡Sé amable! 😉', min2: 'Al menos 2 letras, por favor.',
+          banned: 'Ese apodo no está permitido. Elige otro.', conn: 'Error de conexión. Inténtalo de nuevo.',
+          rankWait: '¡Ranking final!<br>Mira la pantalla.', of: n => 'de ' + n + ' jugadores', points: 'puntos', correct: 'aciertos',
+          champ: '¡Eres el campeón! 🎉', podium: '¡Estás en el podio! 🎉', thanks: '¡Gracias por jugar! 🏍️',
+          listen: 'Escucha la historia…<br>La próxima pregunta aparecerá aquí.', noAns: '⏰ No respondiste', ok: n => '✅ ¡Correcto! +' + n + ' puntos',
+          wrong: '❌ Respuesta incorrecta', look: '¡Mira la pantalla! 📺', closed: 'Votación cerrada.<br>¡Mira la pantalla!', sent: '¡Voto enviado! ✔ Puedes cambiarlo.',
+          late: '¡Se acabó el tiempo! Votación cerrada.', newGame: '¡Nueva partida! Escribe tu apodo para jugar. 🎮', removed: 'Tu apodo fue eliminado. Elige otro.', title: 'Votación' },
+  };
+  let lang = 'en';
+  try { lang = localStorage.getItem('vote_lang') || 'en'; if (!T[lang]) lang = 'en'; } catch (e) {}
+  const t = k => T[lang][k] ?? T.en[k];
+  function applyLang() {
+    document.getElementById('live').textContent = t('live');
+    document.getElementById('tap').textContent = t('tap');
+    document.title = window.APP.COVER.title + ' — ' + t('title');
+    document.documentElement.lang = { en: 'en', pt: 'pt-BR', es: 'es' }[lang];
+  }
+  applyLang();
 
   // token anônimo por aparelho (evita voto duplicado)
   function makeToken() {
@@ -101,18 +138,18 @@
   function showWho() {
     if (!nick || editing) { who.hidden = true; return; }
     who.hidden = false;
-    who.innerHTML = 'Hi, <b>' + esc(nick) + '</b> 👋 <button id="chg">change</button>';
+    who.innerHTML = t('hi') + ', <b>' + esc(nick) + '</b> 👋 <button id="chg">' + t('change') + '</button>';
     document.getElementById('chg').onclick = () => { editing = true; joinForm(''); };
   }
 
   function joinForm(msg) {
     editing = true; showWho();
     app.className = 'card join';
-    app.innerHTML = '<h2>What\'s your nickname?</h2>' +
+    app.innerHTML = '<h2>' + esc(t('nickQ')) + '</h2>' +
       '<input id="nk" maxlength="20" autocomplete="off" autocapitalize="words" placeholder="Ex.: Biz Lover" value="' + esc(nick) + '">' +
-      '<button class="go" id="go">Join the story 🏍️</button>' +
+      '<button class="go" id="go">' + t('join') + '</button>' +
       '<p class="err" id="er">' + esc(msg || '') + '</p>' +
-      '<p class="hint">Your nickname will appear on the screen. Be nice! 😉</p>';
+      '<p class="hint">' + t('hint') + '</p>';
     const inp = document.getElementById('nk'), go = document.getElementById('go');
     inp.focus();
     const submit = () => join(inp.value, go);
@@ -123,7 +160,7 @@
   // retorna 'ok' | 'banned' | 'error'
   async function join(value, btn) {
     const v = value.trim();
-    if (v.length < 2) { const er = document.getElementById('er'); if (er) er.textContent = 'At least 2 letters, please.'; return 'error'; }
+    if (v.length < 2) { const er = document.getElementById('er'); if (er) er.textContent = t('min2'); return 'error'; }
     if (btn) btn.disabled = true;
     try {
       const r = await fetch(API, { method: 'POST', body: new URLSearchParams({ action: 'join', token, nick: v }) });
@@ -131,7 +168,7 @@
       if (!j.ok && j.error === 'banned') {
         if (btn) btn.disabled = false;
         nick = ''; try { localStorage.removeItem('vote_nick'); } catch (e) {}
-        if (btn) { SFX.play('error'); document.getElementById('er').textContent = 'This nickname is not allowed. Choose another one.'; }
+        if (btn) { SFX.play('error'); document.getElementById('er').textContent = t('banned'); }
         return 'banned';
       }
       if (!j.ok) throw new Error();
@@ -143,7 +180,7 @@
       return 'ok';
     } catch (e) {
       if (btn) btn.disabled = false;
-      const er = document.getElementById('er'); if (er) er.textContent = 'Connection error. Try again.';
+      const er = document.getElementById('er'); if (er) er.textContent = t('conn');
       return 'error';
     }
   }
@@ -154,16 +191,16 @@
     if (s.active === 'rank') {
       const r = s.myRank;
       app.className = 'card rankcard';
-      if (!r) { app.innerHTML = '<div class="medal">🏁</div><p>Final ranking!<br>Look at the screen.</p>'; return; }
+      if (!r) { app.innerHTML = '<div class="medal">🏁</div><p>' + t('rankWait') + '</p>'; return; }
       const medal = ['🥇', '🥈', '🥉'][r.pos - 1] || '🎖️';
       app.innerHTML = '<div class="medal">' + medal + '</div><div class="pos">#' + r.pos + '</div>' +
-        '<p>of ' + r.of + ' players</p><p><b style="color:var(--text)">' + r.pts + ' points</b> · ' + r.ok + ' correct ✅</p>' +
-        '<p style="margin-top:16px">' + (r.pos === 1 ? 'You are the champion! 🎉' : r.pos <= 3 ? 'You are on the podium! 🎉' : 'Thanks for playing! 🏍️') + '</p>';
+        '<p>' + t('of')(r.of) + '</p><p><b style="color:var(--text)">' + r.pts + ' ' + t('points') + '</b> · ' + r.ok + ' ' + t('correct') + ' ✅</p>' +
+        '<p style="margin-top:16px">' + (r.pos === 1 ? t('champ') : r.pos <= 3 ? t('podium') : t('thanks')) + '</p>';
       return;
     }
     if (!s.active || !s.poll) {
       app.className = 'card wait';
-      app.innerHTML = '<div class="big">👀</div><p>Listen to the story…<br>The next question will appear here.</p>';
+      app.innerHTML = '<div class="big">👀</div><p>' + t('listen') + '</p>';
       return;
     }
     if (s.reveal && s.counts) {
@@ -171,9 +208,9 @@
       const quiz = s.correct !== undefined && s.correct !== null;
       let fb = '';
       if (quiz) {
-        if (s.myVote === null || s.myVote === undefined) fb = '<div class="fb na">⏰ You didn\'t answer</div>';
-        else if (s.myVote === s.correct) fb = '<div class="fb ok">✅ Correct! +' + (s.myPoints || 0) + ' points</div>';
-        else fb = '<div class="fb no">❌ Wrong answer</div>';
+        if (s.myVote === null || s.myVote === undefined) fb = '<div class="fb na">' + t('noAns') + '</div>';
+        else if (s.myVote === s.correct) fb = '<div class="fb ok">' + t('ok')(s.myPoints || 0) + '</div>';
+        else fb = '<div class="fb no">' + t('wrong') + '</div>';
       }
       app.className = 'card';
       app.innerHTML = fb + '<h2>' + esc(s.poll.question) + '</h2>' + s.poll.options.map((o, i) => {
@@ -181,12 +218,12 @@
         return '<div class="res' + (s.myVote === i ? ' mine' : '') + (quiz && i === s.correct ? ' right' : '') + '"><div class="lbl"><span>' + (quiz && i === s.correct ? '✅ ' : '') + esc(o) +
                (s.myVote === i ? ' ✔' : '') + '</span><span>' + pct + '%</span></div>' +
                '<div class="bar"><span style="width:' + pct + '%"></span></div></div>';
-      }).join('') + '<p class="msg" style="color:var(--muted)">Look at the screen! 📺</p>';
+      }).join('') + '<p class="msg" style="color:var(--muted)">' + t('look') + '</p>';
       return;
     }
     if (!s.open) {
       app.className = 'card wait';
-      app.innerHTML = '<div class="big">🔒</div><p>Voting is closed.<br>Look at the screen!</p>';
+      app.innerHTML = '<div class="big">🔒</div><p>' + t('closed') + '</p>';
       return;
     }
     app.className = 'card';
@@ -194,7 +231,7 @@
       (s.endsAt ? '<div class="clock" id="clock"><div class="track"><span id="cbar"></span></div><b id="csec"></b></div>' : '') +
       s.poll.options.map((o, i) =>
       '<button class="opt' + (s.myVote === i ? ' sel' : '') + '" data-i="' + i + '">' + esc(o) + '</button>'
-    ).join('') + '<p class="msg">' + (s.myVote !== null && s.myVote !== undefined ? 'Vote sent! ✔ You can change it.' : '') + '</p>';
+    ).join('') + '<p class="msg">' + (s.myVote !== null && s.myVote !== undefined ? t('sent') : '') + '</p>';
     app.querySelectorAll('.opt').forEach(b => b.onclick = () => vote(s.active, +b.dataset.i));
   }
 
@@ -205,7 +242,7 @@
     try {
       const r = await fetch(API, { method: 'POST', body });
       const j = await r.json();
-      if (!j.ok) { SFX.play('error'); const m = app.querySelector('.msg'); if (m) { m.style.color = '#e74c3c'; m.textContent = 'Time is up! Voting is closed.'; } }
+      if (!j.ok) { SFX.play('error'); const m = app.querySelector('.msg'); if (m) { m.style.color = '#e74c3c'; m.textContent = t('late'); } }
     } catch (e) {}
     sending = false; lastKey = ''; poll_();
   }
@@ -216,12 +253,17 @@
       if (!r.ok) return;                                   // falha momentânea da API: ignora e tenta de novo
       const s = await r.json();
       if (!s || typeof s !== 'object' || !('active' in s)) return;
+      if (s.lang && T[s.lang] && s.lang !== lang) {          // a apresentação trocou de idioma
+        lang = s.lang; try { localStorage.setItem('vote_lang', lang); } catch (e) {}
+        applyLang(); lastKey = ''; showWho();
+        if (editing) { const v = document.getElementById('nk')?.value; joinForm(''); if (v) document.getElementById('nk').value = v; }
+      }
       lastState = s;
       if (s.round && round && s.round !== round) {        // o apresentador zerou: nova partida, todos saem
         round = s.round; nick = ''; prev = null; lastKey = '';
         try { localStorage.removeItem('vote_nick'); localStorage.setItem('vote_round', round); } catch (e) {}
         SFX.play('question'); buzz([80, 60, 80]);
-        joinForm('New game! Enter your nickname to play. 🎮');
+        joinForm(t('newGame'));
         return;
       }
       if (s.round && !round) { round = s.round; try { localStorage.setItem('vote_round', round); } catch (e) {} }
@@ -231,7 +273,7 @@
           rejoining = true;
           const res = await join(nick);
           rejoining = false;
-          if (res === 'banned') joinForm('Your nickname was removed. Choose another one.');
+          if (res === 'banned') joinForm(t('removed'));
           return;                                         // em erro de conexão, tenta de novo no próximo ciclo
         }
         if (!nick) joinForm('');
@@ -279,7 +321,7 @@
   poll_(); setInterval(poll_, 1500);
 
   // atualização automática: se o site mudou no GitHub, recarrega sozinho (apelido e partida ficam salvos)
-  const APP_VERSION = '20261129210205';
+  const APP_VERSION = '20261130090405';
   async function checkVersion() {
     try {
       const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });

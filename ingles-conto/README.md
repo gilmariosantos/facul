@@ -49,6 +49,8 @@ Versão offline em PowerPoint: tecla **P** (ou botão "Baixar .pptx") gera um .p
 
 Confete: no pódio do ranking, no celular de quem acerta o quiz e no celular dos 3 primeiros.
 
+Idiomas: bandeira no canto superior direito (ou tecla **L**) troca entre 🇺🇸 inglês, 🇧🇷 português e 🇪🇸 espanhol: cenas, vocabulário, títulos, balões das ilustrações, perguntas e mensagens dos celulares (que acompanham a apresentação) e o .pptx. As traduções padrão vêm prontas; no editor, o seletor "Editando: tradução PT/ES" edita cada idioma. As traduções das perguntas ficam em `hostinger-api/polls.php` (`i18n`).
+
 Modo claro/escuro: tecla **C** (ou botão no rodapé); a escolha fica salva no navegador. O claro ajuda em sala muito iluminada ou projetor fraco.
 
 Teclas na apresentação: Home volta ao início · → avança · ← volta · R mostra resultado · O reabre votação (com tempo novo) · M som · F tela cheia.

@@ -61,6 +61,18 @@ function clean_deck(array $in): array
             throw new InvalidArgumentException("a pergunta \"$id\" precisa de 2 a 6 opções");
         }
         $q = ['question' => $str($p['question'] ?? '', 200), 'options' => $opts];
+        foreach (['pt', 'es'] as $lg) {          // traduções (opcionais)
+            $t = $p['i18n'][$lg] ?? null;
+            if (!is_array($t)) {
+                continue;
+            }
+            $tq = $str($t['question'] ?? '', 200);
+            $to = array_map(fn($o) => $str($o, 80), array_slice(array_values((array)($t['options'] ?? [])), 0, count($opts)));
+            $to = array_pad($to, count($opts), '');
+            if ($tq !== '' || array_filter($to, fn($o) => $o !== '')) {
+                $q['i18n'][$lg] = ['question' => $tq, 'options' => $to];
+            }
+        }
         if ($q['question'] === '') {
             throw new InvalidArgumentException("a pergunta \"$id\" está sem texto");
         }
@@ -107,6 +119,16 @@ function clean_deck(array $in): array
             $o['title'] = $str($sl['title'] ?? '', 120);
             $o['body']  = $str($sl['body'] ?? '', 1500);
         }
+        if (isset($sl['i18n']) && is_array($sl['i18n'])) {   // traduções do slide (pt, es)
+            foreach (['pt', 'es'] as $lg) {
+                foreach (['tag' => 40, 'title' => 160, 'subtitle' => 200, 'text' => 1500, 'body' => 1500] as $k => $max) {
+                    $v = $sl['i18n'][$lg][$k] ?? null;
+                    if ($v !== null && trim((string)$v) !== '') {
+                        $o['i18n'][$lg][$k] = $str($v, $max);
+                    }
+                }
+            }
+        }
         if (isset($sl['notes']) && trim((string)$sl['notes']) !== '') {
             $o['notes'] = $str($sl['notes'], 2000);   // roteiro da tela do apresentador
         }
@@ -148,12 +170,25 @@ function save_deck(?array $deck): void
     }
 }
 
-/** Pergunta sem a resposta certa (para não vazar antes da hora). */
-function public_poll(string $id): array
+const LANGS = ['en', 'pt', 'es'];
+
+/** Pergunta sem a resposta certa (para não vazar antes da hora).
+ *  Com $lang (pt/es), devolve o texto traduzido quando houver tradução completa. */
+function public_poll(string $id, ?string $lang = null): array
 {
     $p = polls()[$id];
     unset($p['correct']);
     $p['quiz'] = isset(polls()[$id]['correct']);
+    if ($lang !== null) {
+        $t = $p['i18n'][$lang] ?? null;
+        if ($t && !empty($t['question'])) {
+            $p['question'] = $t['question'];
+        }
+        if ($t && isset($t['options']) && count($t['options']) === count($p['options'])) {
+            $p['options'] = array_map(fn($o, $tr) => trim((string)$tr) !== '' ? $tr : $o, $p['options'], $t['options']);
+        }
+        unset($p['i18n']);
+    }
     return $p;
 }
 
@@ -193,7 +228,7 @@ function db(): PDO
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     ]);
     // cria/atualiza as tabelas só uma vez (marca um arquivo em data/ para não repetir a cada consulta)
-    $flag = __DIR__ . '/data/.schema-v6';
+    $flag = __DIR__ . '/data/.schema-v7';
     if (is_file($flag)) {
         return $pdo;
     }
@@ -232,6 +267,9 @@ function db(): PDO
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     if (!$pdo->query("SHOW COLUMNS FROM conto_state LIKE 'ends_at'")->fetch()) {
         $pdo->exec('ALTER TABLE conto_state ADD COLUMN ends_at BIGINT NULL');
+    }
+    if (!$pdo->query("SHOW COLUMNS FROM conto_state LIKE 'lang'")->fetch()) {
+        $pdo->exec("ALTER TABLE conto_state ADD COLUMN lang VARCHAR(5) NOT NULL DEFAULT 'en'");
     }
     if (!$pdo->query("SHOW COLUMNS FROM conto_state LIKE 'round_id'")->fetch()) {
         $pdo->exec('ALTER TABLE conto_state ADD COLUMN round_id VARCHAR(16) NULL');
@@ -303,14 +341,15 @@ function jv_ms($v): ?int  { return is_array($v) ? ($v['ms'] ?? null) : null; }
 function st_get(): array
 {
     if (use_db()) {
-        $r = db()->query('SELECT active, is_open, reveal, ends_at, round_id FROM conto_state WHERE id = 1')->fetch();
+        $r = db()->query('SELECT active, is_open, reveal, ends_at, round_id, lang FROM conto_state WHERE id = 1')->fetch();
         return ['active' => $r['active'], 'open' => (bool)$r['is_open'], 'reveal' => (bool)$r['reveal'],
-                'ends_at' => $r['ends_at'] !== null ? (int)$r['ends_at'] : null, 'round' => (string)$r['round_id']];
+                'ends_at' => $r['ends_at'] !== null ? (int)$r['ends_at'] : null, 'round' => (string)$r['round_id'],
+                'lang' => in_array($r['lang'], LANGS, true) ? $r['lang'] : 'en'];
     }
     return with_json(function (array &$s) {
         $s['round'] ??= new_round();
         return ['active' => $s['active'], 'open' => $s['open'], 'reveal' => $s['reveal'],
-                'ends_at' => $s['ends_at'] ?? null, 'round' => $s['round']];
+                'ends_at' => $s['ends_at'] ?? null, 'round' => $s['round'], 'lang' => $s['lang'] ?? 'en'];
     }, true);
 }
 
@@ -407,6 +446,15 @@ function st_timings(): array
 /** Comandos do apresentador. $secs = duração do cronômetro (0 = sem tempo). */
 function st_control(string $cmd, string $poll, int $secs = 0): void
 {
+    if ($cmd === 'lang') {                       // idioma da apresentação (celulares acompanham)
+        $lg = in_array($poll, LANGS, true) ? $poll : 'en';
+        if (use_db()) {
+            db()->prepare('UPDATE conto_state SET lang = ? WHERE id = 1')->execute([$lg]);
+        } else {
+            with_json(function (array &$s) use ($lg) { $s['lang'] = $lg; }, true);
+        }
+        return;
+    }
     $now = now_ms();
     $end = $secs > 0 ? $now + $secs * 1000 : null;
     $cur = st_get();

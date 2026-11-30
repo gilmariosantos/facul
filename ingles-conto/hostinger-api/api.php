@@ -84,7 +84,7 @@ try {
             $token = (string)($_GET['token'] ?? '');
             $s     = st_get();
             $res   = ['active' => $s['active'], 'open' => $s['open'], 'reveal' => $s['reveal'],
-                      'endsAt' => $s['ends_at'], 'now' => now_ms(), 'round' => $s['round']];
+                      'endsAt' => $s['ends_at'], 'now' => now_ms(), 'round' => $s['round'], 'lang' => $s['lang']];
             $pres  = is_presenter();
             if ($token !== '') {
                 $res['nick'] = st_nick($token);   // null = precisa (re)entrar com apelido
@@ -106,7 +106,7 @@ try {
             if ($s['active'] !== null && isset(polls()[$s['active']])) {
                 $id            = $s['active'];
                 $info          = st_poll_info($id, $token);
-                $res['poll']   = public_poll($id);
+                $res['poll']   = public_poll($id, $s['lang']);
                 $res['total']  = $info['total'];
                 $res['myVote'] = $info['mine'];
                 if ($pres || $s['reveal']) {
@@ -168,7 +168,7 @@ try {
                 st_kick((string)($_POST['token'] ?? ''));
             } else {
                 $secs = max(0, min(600, (int)($_POST['secs'] ?? 0)));
-                st_control($cmd, (string)($_POST['poll'] ?? ''), $secs);
+                st_control($cmd, (string)($cmd === 'lang' ? ($_POST['lang'] ?? 'en') : ($_POST['poll'] ?? '')), $secs);
             }
             out(['ok' => true]);
 

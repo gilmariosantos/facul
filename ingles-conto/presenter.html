@@ -128,19 +128,28 @@
   #bar button { background:#333; color:#fff; border:0; padding:7px 12px; border-radius:8px; cursor:pointer; }
   #bar button.hl { background:var(--accent); color:#000; font-weight:700; }
   #bar .sp { flex:1; }
+  #flag { position:fixed; right:70px; top:6px; z-index:10; }
+  #flag > button { background:none; border:0; font-size:22px; cursor:pointer; opacity:.55; padding:2px 6px; }
+  #flag:hover > button, #flag.open > button { opacity:1; }
+  #flag .menu { display:none; position:absolute; right:0; top:34px; background:var(--panel); border:1px solid var(--chipline); border-radius:12px; padding:6px; min-width:180px; box-shadow:0 10px 30px rgba(0,0,0,.35); }
+  #flag.open .menu { display:block; }
+  #flag .menu button { display:block; width:100%; text-align:left; background:none; border:0; color:var(--text); font-size:17px; padding:9px 12px; border-radius:8px; cursor:pointer; }
+  #flag .menu button:hover, #flag .menu button.on { background:var(--track); }
+  body.preview #flag { display:none; }
   #num { position:fixed; right:16px; top:12px; color:#556; font-size:14px; z-index:9; }
 </style>
 </head>
 <body>
 <div id="stage"></div>
 <div id="num"></div>
+<div id="flag"><button id="flagBtn" title="Idioma (L)"></button><div class="menu" id="flagMenu"></div></div>
 <button id="snd" title="Som (M)"></button>
 <div id="bar">
   <button id="bHome">⏮ Início (Home)</button><button id="bPrev">◀ Voltar</button><button id="bNext">Avançar ▶</button>
   <button id="bReveal" class="hl">Mostrar resultado (R)</button><button id="bOpen">Reabrir votação (O)</button>
   <button id="bText">Ocultar texto (T)</button><button id="bNotes">🧑‍🏫 Tela do apresentador (N)</button><button id="bExport">📥 Exportar resultado (E)</button><button id="bPptx">💾 Baixar .pptx (P)</button><button id="bTheme">☀️ Modo claro (C)</button>
   <span class="sp"></span>
-  <span>Home · ← → · R · O · T texto · N notas · E · P · C claro/escuro · M som · F</span>
+  <span>Home · ← → · R · O · T texto · N notas · E · P · C tema · L idioma · M · F</span>
   <button id="bMute">Som (M)</button>
   <button id="bReset">Zerar votos</button>
 </div>
@@ -153,13 +162,79 @@ try { if (!KEY) KEY = sessionStorage.getItem('pkey') || ''; } catch (e) {}
 const CFG = { key: '', join: window.APP.JOIN_URL || new URL('./', location.href).href, cover: window.APP.COVER, polls: {} };
 // texto do editor: **negrito**, “fala” ou "fala" e quebra de linha
 // textos editáveis de capa/QR/ranking/fim (com o padrão quando vazio)
+/* ---------- idiomas (bandeira / tecla L) ---------- */
+const LANGS = { en: '🇺🇸 English', pt: '🇧🇷 Português', es: '🇪🇸 Español' };
+let LANG = 'en';
+try { LANG = localStorage.getItem('lang') || 'en'; if (!LANGS[LANG]) LANG = 'en'; } catch (e) {}
 const DEF_TXT = {
-  cover: { tag: 'A short story' },
-  join:  { tag: 'Join the story', title: 'Take your phone\nand scan the code!' },
-  rank:  { tag: 'Final ranking', title: '🏆 And the winners are…' },
-  end:   { tag: 'The end', title: 'Thank you!', subtitle: 'Any questions? 🏍️' },
+  en: { cover: { tag: 'A short story' },
+        join:  { tag: 'Join the story', title: 'Take your phone\nand scan the code!' },
+        rank:  { tag: 'Final ranking', title: '🏆 And the winners are…' },
+        end:   { tag: 'The end', title: 'Thank you!', subtitle: 'Any questions? 🏍️' } },
+  pt: { cover: { tag: 'Um conto curto', title: 'A MOTO DESAPARECIDA' },
+        join:  { tag: 'Entre na história', title: 'Pegue o celular\ne escaneie o código!' },
+        rank:  { tag: 'Ranking final', title: '🏆 E os vencedores são…' },
+        end:   { tag: 'Fim', title: 'Obrigado!', subtitle: 'Alguma pergunta? 🏍️' } },
+  es: { cover: { tag: 'Un cuento corto', title: 'LA MOTO DESAPARECIDA' },
+        join:  { tag: 'Únete a la historia', title: '¡Toma tu celular\ny escanea el código!' },
+        rank:  { tag: 'Ranking final', title: '🏆 Y los ganadores son…' },
+        end:   { tag: 'Fin', title: '¡Gracias!', subtitle: '¿Alguna pregunta? 🏍️' } },
 };
-const tx = (sl, k) => (sl[k] && String(sl[k]).trim()) ? sl[k] : (DEF_TXT[sl.type] || {})[k] || '';
+// texto do slide no idioma atual: tradução → padrão do idioma → original → padrão em inglês
+function tx(sl, k) {
+  if (LANG !== 'en') {
+    const v = sl.i18n?.[LANG]?.[k];
+    if (v && String(v).trim()) return v;
+    const d = DEF_TXT[LANG]?.[sl.type]?.[k];
+    if (d) return d;
+  }
+  const v = sl[k];
+  if (v && String(v).trim()) return v;
+  return DEF_TXT.en[sl.type]?.[k] || '';
+}
+// pergunta no idioma atual
+function pollT(p) {
+  if (!p) return p;
+  const t = LANG !== 'en' ? p.i18n?.[LANG] : null;
+  if (!t) return p;
+  return { ...p, question: (t.question || '').trim() || p.question,
+           options: p.options.map((o, i) => (t.options?.[i] || '').trim() || o) };
+}
+const UI = {
+  en: { people: 'people connected · type your nickname', vote: 'Your turn! Vote on your phone', quiz: 'Quiz! Fast answers win more points ⚡',
+        scan: 'Not connected yet?<br>Scan here!', votes: 'votes', vote1: 'vote', results: 'results', closed: 'closed', back: '⏮ Back to the start',
+        teacher: 'Teacher', student: 'Student', story: 'A short story', hand: "Let's play", handT: 'Raise your hand to answer! ✋',
+        handS: 'Offline version: answer the questions with your hand. Count your correct answers!', answer: 'Answer',
+        quizH: 'Quiz! Raise your hand ✋', voteH: 'Vote! Raise your hand ✋', rankS: 'Who got the most answers right? Raise your hand!', scene: 'Scene' },
+  pt: { people: 'pessoas conectadas · digite seu apelido', vote: 'Sua vez! Vote no celular', quiz: 'Quiz! Resposta rápida vale mais pontos ⚡',
+        scan: 'Ainda não entrou?<br>Escaneie aqui!', votes: 'votos', vote1: 'voto', results: 'resultado', closed: 'encerrada', back: '⏮ Voltar ao início',
+        teacher: 'Professora', student: 'Aluno', story: 'Um conto curto', hand: 'Vamos jogar', handT: 'Levante a mão para responder! ✋',
+        handS: 'Versão offline: responda levantando a mão. Conte seus acertos!', answer: 'Resposta',
+        quizH: 'Quiz! Levante a mão ✋', voteH: 'Votação! Levante a mão ✋', rankS: 'Quem acertou mais? Levante a mão!', scene: 'Cena' },
+  es: { people: 'personas conectadas · escribe tu apodo', vote: '¡Tu turno! Vota en tu celular', quiz: '¡Quiz! Las respuestas rápidas valen más puntos ⚡',
+        scan: '¿Aún no entraste?<br>¡Escanea aquí!', votes: 'votos', vote1: 'voto', results: 'resultados', closed: 'cerrada', back: '⏮ Volver al inicio',
+        teacher: 'Profesora', student: 'Estudiante', story: 'Un cuento corto', hand: 'A jugar', handT: '¡Levanta la mano para responder! ✋',
+        handS: 'Versión sin internet: responde levantando la mano. ¡Cuenta tus aciertos!', answer: 'Respuesta',
+        quizH: '¡Quiz! Levanta la mano ✋', voteH: '¡Votación! Levanta la mano ✋', rankS: '¿Quién acertó más? ¡Levanta la mano!', scene: 'Escena' },
+};
+const u = k => UI[LANG]?.[k] ?? UI.en[k];
+// textos dentro das ilustrações
+const ART_TXT = {
+  en: { time: '10:30 p.m.', where: 'Where is my\nmotorbike?!', security: 'SECURITY', stole: 'Someone stole\nmy motorbike!', red: 'Hmm… a red one?',
+        trash: 'TRASH', group: 'CLASS GROUP', urgent: 'URGENT!!!', stolen: 'motorbike stolen!', newmsg: 'new messages', audios: '12 audios + 1 meme',
+        police: "That's it.\nI'm calling the police!", calling: 'Calling…', beep: 'BEEP! BEEP!', honey: 'Honey', calling2: 'calling…',
+        found: 'Well…\nI found my motorbike.', nick: 'MARCOS “RED BIZ”', how: 'How did you\ncome today?' },
+  pt: { time: '22h30', where: 'Cadê a\nminha moto?!', security: 'VIGIA', stole: 'Roubaram\nminha moto!', red: 'Hum… vermelha?',
+        trash: 'LIXO', group: 'GRUPO DA TURMA', urgent: 'URGENTE!!!', stolen: 'roubaram a moto!', newmsg: 'mensagens novas', audios: '12 áudios + 1 meme',
+        police: 'Chega!\nVou ligar pra polícia!', calling: 'Chamando…', beep: 'BI-BI! BI-BI!', honey: 'Amor', calling2: 'chamando…',
+        found: 'Bom…\nachei minha moto.', nick: 'MARCOS “BIZ VERMELHA”', how: 'Veio de quê\nhoje?' },
+  es: { time: '22:30', where: '¿¡Dónde está\nmi moto?!', security: 'SEGURIDAD', stole: '¡Me robaron\nla moto!', red: 'Mmm… ¿una roja?',
+        trash: 'BASURA', group: 'GRUPO DE CLASE', urgent: '¡URGENTE!', stolen: '¡robaron la moto!', newmsg: 'mensajes nuevos', audios: '12 audios + 1 meme',
+        police: '¡Basta!\n¡Llamo a la policía!', calling: 'Llamando…', beep: '¡PIP! ¡PIP!', honey: 'Amor', calling2: 'llamando…',
+        found: 'Bueno…\nencontré mi moto.', nick: 'MARCOS “BIZ ROJA”', how: '¿En qué viniste\nhoy?' },
+};
+const A = k => esc(ART_TXT[LANG]?.[k] ?? ART_TXT.en[k]);
+const Araw = k => ART_TXT[LANG]?.[k] ?? ART_TXT.en[k];
 function fmt(t) {
   return esc(t || '').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/“([^”]+)”/g, '<q>$1</q>')
     .replace(/&quot;(.+?)&quot;/g, '<q>$1</q>').replace(/\n/g, '<br>');
@@ -205,6 +280,7 @@ function person(x, y, o = {}) {
     ${face(o.face)}${extra}</g>`;
 }
 function bubble(x, y, w, h, text, tail = 'left', size = 22) {
+  size = Math.min(size, Math.floor((w - 24) / (Math.max(...String(text).split('\n').map(l => l.length)) * 0.56)));   // cabe no balão
   const tx = tail === 'left' ? x + 30 : x + w - 30;
   const lines = text.split('\n');
   const t = lines.map((l, i) => `<tspan x="${x + w / 2}" dy="${i ? size * 1.25 : 0}">${esc(l)}</tspan>`).join('');
@@ -249,52 +325,52 @@ const ART = {
       <rect x="160" y="340" width="70" height="50" fill="#1c2541"/><text x="205" y="160" font-size="36" font-weight="800" fill="#fca311" text-anchor="middle" font-family="system-ui">UFT</text>
       ${person(560, 440, { face: 'tired', bag: true })}
       <text x="610" y="270" font-size="34" fill="#a9b4cc" font-family="system-ui" font-weight="700">z z z</text>
-      ${bubble(520, 120, 180, 70, '10:30 p.m.', 'left', 30)}`),
+      ${bubble(520, 120, 180, 70, Araw('time'), 'left', 30)}`),
   s2: () => night(`<path d="M380,395 v95 M560,395 v95 M200,395 v95" stroke="#e9ecef" stroke-width="6"/>
       ${tree(470, 395)}
       <text x="470" y="470" font-size="90" font-weight="900" fill="#fca311" text-anchor="middle" font-family="system-ui">?</text>
       ${person(170, 445, { face: 'shock', arms: 'up' })}
-      ${bubble(40, 170, 240, 76, 'Where is my\nmotorbike?!', 'right', 24)}`),
+      ${bubble(40, 170, 240, 76, Araw('where'), 'right', 24)}`),
   s3: () => night(`<rect x="580" y="250" width="190" height="140" fill="#3a506b"/><rect x="580" y="250" width="190" height="34" fill="#1d3557"/>
-      <text x="675" y="274" font-size="20" font-weight="800" fill="#fff" text-anchor="middle" font-family="system-ui">SECURITY</text><rect x="605" y="300" width="140" height="56" fill="#ffd166"/>
+      <text x="675" y="274" font-size="20" font-weight="800" fill="#fff" text-anchor="middle" font-family="system-ui">${A('security')}</text><rect x="605" y="300" width="140" height="56" fill="#ffd166"/>
       ${person(250, 450, { face: 'shock', arms: 'up' })}
       ${person(480, 450, { face: 'flat', cap: true, shirt: '#1d3557' })}
-      ${bubble(40, 120, 300, 90, 'Someone stole\nmy motorbike!', 'right', 26)}
-      ${bubble(390, 140, 260, 80, 'Hmm… a red one?', 'left', 26)}`),
+      ${bubble(40, 120, 300, 90, Araw('stole'), 'right', 26)}
+      ${bubble(390, 140, 260, 80, Araw('red'), 'left', 26)}`),
   s4: () => night(`${person(110, 455, { arms: 'light', shirt: '#2a9d8f', s: .85, face: 'flat' })}
       ${person(260, 470, { arms: 'light', shirt: '#e9c46a', s: .8, face: 'flat', hair: '#7f5539' })}
       ${person(150, 400, { arms: 'light', shirt: '#f4a261', s: .7, face: 'flat' })}
       ${person(360, 420, { arms: 'light', shirt: '#9b5de5', s: .75, face: 'flat', hair: '#000' })}
-      <rect x="420" y="330" width="70" height="60" rx="6" fill="#495057"/><text x="455" y="368" font-size="16" fill="#fff" text-anchor="middle" font-family="system-ui">TRASH</text>
-      ${phoneBig(560, 90, `<text x="95" y="66" font-size="17" font-weight="800" text-anchor="middle" fill="#14213d" font-family="system-ui">CLASS GROUP</text>
-        <rect x="24" y="84" width="142" height="54" rx="10" fill="#e63946"/><text x="95" y="108" font-size="15" font-weight="800" text-anchor="middle" fill="#fff" font-family="system-ui">URGENT!!!</text>
-        <text x="95" y="128" font-size="13" text-anchor="middle" fill="#fff" font-family="system-ui">motorbike stolen!</text>
+      <rect x="420" y="330" width="70" height="60" rx="6" fill="#495057"/><text x="455" y="368" font-size="16" fill="#fff" text-anchor="middle" font-family="system-ui">${A('trash')}</text>
+      ${phoneBig(560, 90, `<text x="95" y="66" font-size="${Araw('group').length > 12 ? 14 : 17}" font-weight="800" text-anchor="middle" fill="#14213d" font-family="system-ui">${A('group')}</text>
+        <rect x="24" y="84" width="142" height="54" rx="10" fill="#e63946"/><text x="95" y="108" font-size="15" font-weight="800" text-anchor="middle" fill="#fff" font-family="system-ui">${A('urgent')}</text>
+        <text x="95" y="128" font-size="13" text-anchor="middle" fill="#fff" font-family="system-ui">${A('stolen')}</text>
         <text x="95" y="190" font-size="46" font-weight="900" text-anchor="middle" fill="#14213d" font-family="system-ui">47</text>
-        <text x="95" y="214" font-size="16" text-anchor="middle" fill="#14213d" font-family="system-ui">new messages</text>
-        <text x="95" y="252" font-size="16" text-anchor="middle" fill="#457b9d" font-family="system-ui">12 audios + 1 meme</text>`)}`),
+        <text x="95" y="214" font-size="16" text-anchor="middle" fill="#14213d" font-family="system-ui">${A('newmsg')}</text>
+        <text x="95" y="252" font-size="16" text-anchor="middle" fill="#457b9d" font-family="system-ui">${A('audios')}</text>`)}`),
   s5: () => night(`${person(300, 455, { arms: 'phone', face: 'flat', s: 1.15 })}
-      ${bubble(60, 110, 330, 86, "That's it.\nI'm calling the police!", 'right', 26)}
-      ${phoneBig(520, 70, `<text x="95" y="90" font-size="20" text-anchor="middle" fill="#6c757d" font-family="system-ui">Calling…</text>
+      ${bubble(60, 110, 330, 86, Araw('police'), 'right', 26)}
+      ${phoneBig(520, 70, `<text x="95" y="90" font-size="20" text-anchor="middle" fill="#6c757d" font-family="system-ui">${A('calling')}</text>
         <text x="95" y="160" font-size="64" font-weight="900" text-anchor="middle" fill="#14213d" font-family="system-ui">190</text>
         <circle cx="95" cy="240" r="32" fill="#2ecc71"/><path d="M83,232 q12,22 26,18" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round"/>`)}`),
   s6: () => night(`<rect x="20" y="230" width="20" height="160" fill="#adb5bd"/><rect x="250" y="230" width="20" height="160" fill="#adb5bd"/>
       <path d="M40,250 H250 M40,300 H250 M40,350 H250" stroke="#adb5bd" stroke-width="6"/>
       ${car(30, 470)}
-      <text x="150" y="190" font-size="40" font-weight="900" fill="#fca311" text-anchor="middle" font-family="system-ui">BEEP! BEEP!</text>
+      <text x="150" y="190" font-size="40" font-weight="900" fill="#fca311" text-anchor="middle" font-family="system-ui">${A('beep')}</text>
       ${person(430, 455, { arms: 'phone', face: 'shock', s: 1.1 })}
       ${phoneBig(570, 70, `<text x="95" y="96" font-size="58" text-anchor="middle" font-family="system-ui">❤️</text>
-        <text x="95" y="150" font-size="24" font-weight="800" text-anchor="middle" fill="#14213d" font-family="system-ui">Honey</text>
-        <text x="95" y="178" font-size="17" text-anchor="middle" fill="#6c757d" font-family="system-ui">calling…</text>
+        <text x="95" y="150" font-size="24" font-weight="800" text-anchor="middle" fill="#14213d" font-family="system-ui">${A('honey')}</text>
+        <text x="95" y="178" font-size="17" text-anchor="middle" fill="#6c757d" font-family="system-ui">${A('calling2')}</text>
         <circle cx="95" cy="244" r="32" fill="#2ecc71"/>`)}`),
   s7: () => night(`${['#2a9d8f','#e9c46a','#f4a261','#9b5de5','#ef476f'].map((c, i) => person(70 + i * 95, 455, { shirt: c, s: .78, face: 'flat', hair: i % 2 ? '#7f5539' : '#2b1d14' })).join('')}
       ${person(560, 455, { cap: true, shirt: '#1d3557', s: .85, face: 'flat' })}
       <text x="300" y="250" font-size="60" font-weight="900" fill="#a9b4cc" text-anchor="middle" font-family="system-ui">. . .</text>
       ${person(700, 460, { face: 'flat', sweat: true, s: 1.05 })}
-      ${bubble(520, 110, 260, 90, 'Well…\nI found my motorbike.', 'right', 22)}`),
+      ${bubble(520, 110, 260, 90, Araw('found'), 'right', 22)}`),
   s8: () => night(`<rect x="70" y="80" width="660" height="90" rx="20" fill="#e63946"/>
-      <text x="400" y="142" font-size="50" font-weight="900" fill="#fff" text-anchor="middle" font-family="system-ui" letter-spacing="4">MARCOS “RED BIZ”</text>
+      <text x="400" y="142" font-size="${Araw('nick').length > 18 ? 38 : 50}" font-weight="900" fill="#fff" text-anchor="middle" font-family="system-ui" letter-spacing="4">${A('nick')}</text>
       ${person(230, 455, { cap: true, shirt: '#1d3557', arms: 'wave', face: 'happy', s: 1.05 })}
-      ${bubble(260, 200, 300, 80, 'How did you\ncome today?', 'left', 24)}
+      ${bubble(260, 200, 300, 80, Araw('how'), 'left', 24)}
       ${person(600, 455, { face: 'flat', sweat: true, bag: true, s: 1.05 })}
       ${moto(470, 470, .7)}`),
 };
@@ -321,6 +397,28 @@ const DEFAULT_SLIDES = [
   { type: 'rank', notes: '“And now… who are the winners?”\n(podium: 3rd, 2nd, 1st)\n“Congratulations! Let’s give them a round of applause!”' },
   { type: 'end', notes: '“Thank you very much! Any questions?”' },
 ];
+// traduções padrão (português e espanhol) das cenas e do vocabulário, na ordem dos slides
+const DEFAULT_I18N = {
+  2: { pt: { tag: 'Antes da história', title: 'Palavras-chave' },
+       es: { tag: 'Antes de la historia', title: 'Palabras clave', body: 'parking lot: estacionamiento\nsecurity guard: guardia, vigilante\nto look for: buscar\ntrash can: basurero\nmechanic: mecánico\nnickname: apodo' } },
+  3: { pt: { tag: 'Cena 1', text: 'Era segunda-feira, dez e meia da noite. A aula de inglês terminou e Marcos saiu da sala. Ele estava **cansado** e **com fome**. Só queria ir para casa dormir, então foi até o estacionamento da UFT pegar a moto.' },
+       es: { tag: 'Escena 1', text: 'Era lunes, diez y media de la noche. La clase de inglés terminó y Marcos salió del aula. Estaba **cansado** y **con hambre**. Solo quería ir a casa a dormir, así que caminó hasta el estacionamiento de la UFT para buscar su moto.' } },
+  4: { pt: { tag: 'Cena 2', text: 'Foi até a vaga de sempre, debaixo da árvore grande. Mas a moto **não estava lá**! Olhou de novo. Nada. Olhou atrás da árvore. Nada!' },
+       es: { tag: 'Escena 2', text: 'Fue a su lugar de siempre, debajo del árbol grande. ¡Pero la moto **no estaba**! Miró otra vez. Nada. Miró detrás del árbol. ¡Nada!' } },
+  5: { pt: { tag: 'Cena 3', text: 'Marcos correu até o vigia. “Socorro! Roubaram minha moto! Uma Biz vermelha!” O vigia coçou a cabeça. “Hum… não vi nenhuma moto vermelha hoje à noite.”' },
+       es: { tag: 'Escena 3', text: 'Marcos corrió hacia el guardia. “¡Ayuda! ¡Me robaron la moto! ¡Una Biz roja!” El guardia se rascó la cabeza. “Mmm… no vi ninguna moto roja esta noche.”' } },
+  6: { pt: { tag: 'Cena 4', text: 'Os colegas saíram da sala e começaram a procurar com a lanterna do celular. **Oito pessoas** andaram pelo estacionamento escuro. Olharam até dentro da lixeira! Uma colega mandou mensagem no grupo da turma: “URGENTE! Roubaram a moto do Marcos!” Em dois minutos, já eram **quarenta e sete mensagens**, doze áudios e um meme.' },
+       es: { tag: 'Escena 4', text: 'Sus compañeros salieron y empezaron a buscar con la linterna del celular. **Ocho personas** recorrieron el estacionamiento oscuro. ¡Hasta miraron dentro del basurero! Una compañera envió un mensaje al grupo de la clase: “¡URGENTE! ¡Robaron la moto de Marcos!” En dos minutos, había **cuarenta y siete mensajes**, doce audios y un meme.' } },
+  8: { pt: { tag: 'Cena 5', text: 'Depois de **vinte minutos**, Marcos pegou o celular. Estava muito sério. “Chega. Vou ligar para a polícia!”' },
+       es: { tag: 'Escena 5', text: 'Después de **veinte minutos**, Marcos tomó su celular. Estaba muy serio. “¡Basta! ¡Voy a llamar a la policía!”' } },
+  11: { pt: { tag: 'Cena 6', text: 'Mas, antes de ele ligar, o celular tocou. Era a esposa. “Amor, cadê você? Estou no portão! Esqueceu? Eu te trouxe de carro hoje! Sua moto está **no mecânico** desde sábado!”' },
+        es: { tag: 'Escena 6', text: 'Pero antes de llamar, su celular sonó. Era su esposa. “Amor, ¿dónde estás? ¡Estoy en el portón! ¿Te olvidaste? ¡Hoy te traje en carro! ¡Tu moto está **en el mecánico** desde el sábado!”' } },
+  13: { pt: { tag: 'Cena 7', text: 'Os oito colegas olharam para o Marcos. O vigia olhou para o Marcos. Silêncio. Marcos guardou o celular no bolso, bem devagar. “Bom… achei minha moto.”' },
+        es: { tag: 'Escena 7', text: 'Ocho compañeros miraron a Marcos. El guardia miró a Marcos. Silencio. Marcos guardó el celular en el bolsillo, muy despacio. “Bueno… encontré mi moto.”' } },
+  14: { pt: { tag: 'Cena 8', text: 'Na semana seguinte, Marcos chegou à UFT. O vigia acenou e sorriu: “E aí, Marcos! Veio de quê hoje?” E, na turma, Marcos ganhou um apelido novo: **“Biz Vermelha”**.' },
+        es: { tag: 'Escena 8', text: 'La semana siguiente, Marcos llegó a la UFT. El guardia saludó con la mano y sonrió: “¡Hola, Marcos! ¿En qué viniste hoy?” Y en la clase, Marcos tenía un apodo nuevo: **“Biz Roja”**.' } },
+};
+DEFAULT_SLIDES.forEach((x, i) => { if (DEFAULT_I18N[i]) x.i18n = DEFAULT_I18N[i]; });
 let SLIDES = DEFAULT_SLIDES.map(x => ({ ...x }));
 
 /* ================= MOTOR DA APRESENTAÇÃO ================= */
@@ -363,30 +461,30 @@ function render() {
   const C = CFG.cover;
 
   if (sl.type === 'cover') {
-    html = `<div class="slide cover"><div class="tag">${esc(tx(sl, 'tag'))}</div><h1>${esc(C.title)}</h1>
-      <div class="meta">${esc(C.university)}<br><b>${esc(C.course)}</b><br>Teacher: <b>${esc(C.teacher)}</b><br>
-      Student: <b>${esc(C.student)}</b> · ${esc(C.class)}</div></div>`;
+    html = `<div class="slide cover"><div class="tag">${esc(tx(sl, 'tag'))}</div><h1>${esc((LANG !== 'en' && (sl.i18n?.[LANG]?.title || DEF_TXT[LANG].cover.title)) || C.title)}</h1>
+      <div class="meta">${esc(C.university)}<br><b>${esc(C.course)}</b><br>${u('teacher')}: <b>${esc(C.teacher)}</b><br>
+      ${u('student')}: <b>${esc(C.student)}</b> · ${esc(C.class)}</div></div>`;
   } else if (sl.type === 'join') {
     html = `<div class="slide join"><div id="qr"></div><div class="info"><div class="tag">${esc(tx(sl, 'tag'))}</div>
       <h1>${fmt(tx(sl, 'title'))}</h1><div class="url">${esc(CFG.join)}</div>
-      <div class="count">👥 <b id="pcount">0</b> people connected · type your nickname</div></div>
+      <div class="count">👥 <b id="pcount">0</b> ${u('people')}</div></div>
       <div class="people" id="people"></div></div>`;
   } else if (sl.type === 'scene') {
-    html = `<div class="slide scene${sl.long ? ' long' : ''}"><div class="tag">${esc(sl.tag || '')}</div><div class="art">${(ART[sl.art] || ART.s1)()}</div><div class="txt">${fmt(sl.text)}</div></div>`;
+    html = `<div class="slide scene${sl.long ? ' long' : ''}"><div class="tag">${esc(tx(sl, 'tag'))}</div><div class="art">${(ART[sl.art] || ART.s1)()}</div><div class="txt">${fmt(tx(sl, 'text'))}</div></div>`;
   } else if (sl.type === 'text') {
-    const lines = String(sl.body || '').split('\n').map(l => l.trim()).filter(Boolean);
-    html = `<div class="slide textslide"><div class="tag">${esc(sl.tag || '')}</div><h1>${fmt(sl.title)}</h1><div class="lines">${lines.map(l => {
+    const lines = String(tx(sl, 'body')).split('\n').map(l => l.trim()).filter(Boolean);
+    html = `<div class="slide textslide"><div class="tag">${esc(tx(sl, 'tag'))}</div><h1>${fmt(tx(sl, 'title'))}</h1><div class="lines">${lines.map(l => {
       const m = l.match(/^([^:]{1,40}):\s*(.+)$/);
       return m ? `<div class="pair"><b>${fmt(m[1])}</b><span>${fmt(m[2])}</span></div>` : `<p>${fmt(l)}</p>`;
     }).join('')}</div></div>`;
   } else if (sl.type === 'poll') {
-    const p = CFG.polls[sl.poll] || { question: '(pergunta não encontrada)', options: [] };
+    const p = pollT(CFG.polls[sl.poll]) || { question: '(pergunta não encontrada)', options: [] };
     html = `<div class="slide poll"><div class="timer" id="timer" hidden><svg viewBox="0 0 150 150"><circle class="bg" cx="75" cy="75" r="62"/>
       <circle class="fg" id="tring" cx="75" cy="75" r="62" stroke-dasharray="389.6" stroke-dashoffset="0"/></svg><span id="tnum"></span></div>
-      <div class="tag${p.quiz ? ' quiz' : ''}">${p.quiz ? 'Quiz! Fast answers win more points ⚡' : 'Your turn! Vote on your phone'}</div><h2>${esc(p.question)}</h2>
+      <div class="tag${p.quiz ? ' quiz' : ''}">${p.quiz ? u('quiz') : u('vote')}</div><h2>${esc(p.question)}</h2>
       <div class="opts">${p.options.map((o, i) => `<div class="row" data-i="${i}"><div class="lbl"><span>${esc(o)}</span><span class="pct"></span></div>
       <div class="bar"><span></span></div><div class="who"></div></div>`).join('')}</div>
-      <div class="foot"><div class="mini"><div id="qrmini"></div><div>Not connected yet?<br>Scan here!</div></div>
+      <div class="foot"><div class="mini"><div id="qrmini"></div><div>${u('scan')}</div></div>
       <div id="status"><span class="live">●</span> <b id="total">0</b> votes</div></div></div>`;
   } else if (sl.type === 'grid') {
     html = `<div class="slide"><div class="tag">${sl.tag}</div><h2>${sl.title}</h2><div class="grid">${sl.boxes.map(b =>
@@ -399,7 +497,7 @@ function render() {
       <div class="others" id="others"></div></div>`;
   } else if (sl.type === 'end') {
     html = `<div class="slide end"><div class="tag">${esc(tx(sl, 'tag'))}</div><h1>${fmt(tx(sl, 'title'))}</h1><p>${fmt(tx(sl, 'subtitle'))}</p>
-      <button id="restart" style="margin-top:40px;background:none;border:2px solid var(--chipline);color:var(--muted);font-size:24px;padding:12px 28px;border-radius:999px;cursor:pointer">⏮ Back to the start</button></div>`;
+      <button id="restart" style="margin-top:40px;background:none;border:2px solid var(--chipline);color:var(--muted);font-size:24px;padding:12px 28px;border-radius:999px;cursor:pointer">${u('back')}</button></div>`;
   }
   stage.innerHTML = html;
   stage.classList.toggle('notext', textHidden);
@@ -512,15 +610,15 @@ async function refreshPoll() {
   prevTotal = state.total || 0;
   pollInfo = (state.total || 0) + ' votes' + (state.reveal ? ' · result shown' : state.open ? ' · open' : ' · closed');
   sendNotes();
-  document.getElementById('status').innerHTML = state.reveal ? '<b>' + (state.total || 0) + '</b> votes — results'
-    : (state.open ? '<span class="live">●</span> <b id="total">' + (state.total || 0) + '</b> votes' : '🔒 <b>' + (state.total || 0) + '</b> votes — closed');
+  document.getElementById('status').innerHTML = state.reveal ? '<b>' + (state.total || 0) + '</b> ' + u('votes') + ' — ' + u('results')
+    : (state.open ? '<span class="live">●</span> <b id="total">' + (state.total || 0) + '</b> ' + u('votes') : '🔒 <b>' + (state.total || 0) + '</b> ' + u('votes') + ' — ' + u('closed'));
   const counts = state.counts || [], total = counts.reduce((a, b) => a + b, 0) || 1, max = Math.max(...counts, 0);
   const show = state.reveal || window.APP.LIVE_BARS !== false;   // barras ao vivo (padrão) ou só após R
   const pslide = document.querySelector('.slide.poll'); if (pslide) pslide.classList.toggle('revealed', !!state.reveal);
   document.querySelectorAll('.poll .row').forEach(row => {
     const i = +row.dataset.i, n = counts[i] || 0, pct = Math.round(n * 100 / total);
     row.querySelector('.bar span').style.width = show ? pct + '%' : '0';
-    row.querySelector('.pct').textContent = show ? (state.reveal ? pct + '%' : n + (n === 1 ? ' vote' : ' votes')) : '?';
+    row.querySelector('.pct').textContent = show ? (state.reveal ? pct + '%' : n + ' ' + (n === 1 ? u('vote1') : u('votes'))) : '?';
     const quiz = state.reveal && state.correct !== undefined && state.correct !== null;
     row.classList.toggle('win', state.reveal && !quiz && max > 0 && counts[i] === max);
     row.classList.toggle('right', quiz && i === state.correct);
@@ -560,6 +658,7 @@ addEventListener('keydown', e => {
   else if (e.key.toLowerCase() === 'e') exportResults();
   else if (e.key.toLowerCase() === 'p') downloadPptx();
   else if (e.key.toLowerCase() === 'c') toggleTheme();
+  else if (e.key.toLowerCase() === 'l') { const ks = Object.keys(LANGS); setLang(ks[(ks.indexOf(LANG) + 1) % ks.length]); }
   else if (e.key.toLowerCase() === 'f') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
 });
 document.getElementById('bHome').onclick = goHome;
@@ -572,6 +671,26 @@ document.getElementById('bText').onclick = toggleText;
 document.getElementById('bNotes').onclick = openNotes;
 document.getElementById('bExport').onclick = exportResults;
 document.getElementById('bPptx').onclick = () => downloadPptx();
+
+/* ---------- idioma (bandeira / L) ---------- */
+function drawFlag() {
+  document.getElementById('flagBtn').textContent = LANGS[LANG].split(' ')[0];
+  document.getElementById('flagMenu').innerHTML = Object.entries(LANGS).map(([k, v]) =>
+    `<button data-l="${k}" class="${k === LANG ? 'on' : ''}">${v}</button>`).join('');
+  document.querySelectorAll('#flagMenu [data-l]').forEach(b => b.onclick = e => { e.stopPropagation(); setLang(b.dataset.l); });
+}
+function setLang(l, sync = true) {
+  if (!LANGS[l]) return;
+  LANG = l;
+  try { localStorage.setItem('lang', l); } catch (e) {}
+  document.getElementById('flag').classList.remove('open');
+  document.documentElement.lang = { en: 'en', pt: 'pt-BR', es: 'es' }[l];
+  drawFlag(); render();
+  if (sync && !PREVIEW && CFG.key) api({ action: 'control', cmd: 'lang', lang: l }, 'POST');   // celulares acompanham
+}
+document.getElementById('flagBtn').onclick = e => { e.stopPropagation(); document.getElementById('flag').classList.toggle('open'); };
+addEventListener('click', () => document.getElementById('flag').classList.remove('open'));
+drawFlag();
 
 /* ---------- modo claro / escuro (C) ---------- */
 function applyTheme(light) {
@@ -627,16 +746,16 @@ async function downloadPptx() {
     await loadScript('pptxgen.bundle.js');
     const P = new PptxGenJS();
     P.layout = 'LAYOUT_WIDE';                     // 13,33 × 7,5 pol (16:9)
-    P.title = CFG.cover.title; P.author = CFG.cover.student; P.company = 'UFT';
+    P.title = CFG.cover.title; P.lang = { en: 'en-US', pt: 'pt-BR', es: 'es-ES' }[LANG]; P.author = CFG.cover.student; P.company = 'UFT';
     const BG = '0F1830', ACC = 'FCA311', TXT = 'F5F5F5', MUT = 'A9B4CC', BOX = '22335C', OK = '2ECC71', FONT = 'Calibri';
     const W = 13.333;
     const tag = (sl, t, color = ACC) => sl.addText(t.toUpperCase(), { x: 0.6, y: 0.25, w: 10, h: 0.4, fontFace: FONT, fontSize: 13, bold: true, color, charSpacing: 4 });
-    const notesOf = sl => plain(sl.notes) || (sl.type === 'scene' ? plain(sl.text) : '');
+    const notesOf = sl => plain(sl.notes) || (sl.type === 'scene' ? plain(tx(sl, 'text')) : '');
     const letters = 'ABCDEF';
 
     const pollSlide = (p, answer) => {
       const s = P.addSlide(); s.background = { color: BG };
-      tag(s, answer ? 'Answer' : (p.quiz ? 'Quiz! Raise your hand ✋' : 'Vote! Raise your hand ✋'), answer || p.quiz ? OK : ACC);
+      tag(s, answer ? u('answer') : (p.quiz ? u('quizH') : u('voteH')), answer || p.quiz ? OK : ACC);
       s.addText(p.question, { x: 0.6, y: 0.7, w: 12.1, h: 1.1, fontFace: FONT, fontSize: 34, bold: true, color: TXT, valign: 'middle' });
       const n = p.options.length, gap = Math.min(1.15, 4.9 / n);
       p.options.forEach((o, i) => {
@@ -658,31 +777,31 @@ async function downloadPptx() {
         const C = CFG.cover;
         s = P.addSlide(); s.background = { color: BG };
         s.addText(tx(sl, 'tag').toUpperCase(), { x: 0, y: 1.6, w: W, h: 0.5, align: 'center', fontFace: FONT, fontSize: 16, bold: true, color: ACC, charSpacing: 6 });
-        s.addText(C.title, { x: 0.5, y: 2.1, w: W - 1, h: 1.3, align: 'center', fontFace: FONT, fontSize: 54, bold: true, color: ACC });
+        s.addText((LANG !== 'en' && (sl.i18n?.[LANG]?.title || DEF_TXT[LANG].cover.title)) || C.title, { x: 0.5, y: 2.1, w: W - 1, h: 1.3, align: 'center', fontFace: FONT, fontSize: 54, bold: true, color: ACC });
         s.addText([
           { text: C.university, options: { breakLine: true } },
           { text: C.course, options: { bold: true, color: TXT, breakLine: true } },
-          { text: 'Teacher: ' + C.teacher, options: { breakLine: true } },
-          { text: 'Student: ' + C.student + ' · ' + C.class },
+          { text: u('teacher') + ': ' + C.teacher, options: { breakLine: true } },
+          { text: u('student') + ': ' + C.student + ' · ' + C.class },
         ], { x: 0.5, y: 3.7, w: W - 1, h: 2, align: 'center', fontFace: FONT, fontSize: 18, color: MUT, lineSpacingMultiple: 1.3 });
       } else if (sl.type === 'join') {
         s = P.addSlide(); s.background = { color: BG };
-        tag(s, "Let's play");
-        s.addText('Raise your hand to answer! ✋', { x: 0.6, y: 2.4, w: 12.1, h: 1.4, align: 'center', fontFace: FONT, fontSize: 48, bold: true, color: TXT });
-        s.addText('Offline version: answer the questions with your hand. Count your correct answers!', { x: 0.6, y: 3.9, w: 12.1, h: 0.8, align: 'center', fontFace: FONT, fontSize: 20, color: MUT });
+        tag(s, u('hand'));
+        s.addText(u('handT'), { x: 0.6, y: 2.4, w: 12.1, h: 1.4, align: 'center', fontFace: FONT, fontSize: 48, bold: true, color: TXT });
+        s.addText(u('handS'), { x: 0.6, y: 3.9, w: 12.1, h: 0.8, align: 'center', fontFace: FONT, fontSize: 20, color: MUT });
       } else if (sl.type === 'scene') {
         s = P.addSlide(); s.background = { color: BG };
-        tag(s, sl.tag || 'Scene');
+        tag(s, tx(sl, 'tag') || u('scene'));
         const png = await svgToPng((ART[sl.art] || ART.s1)());
         const ih = sl.long ? 4.1 : 4.55, iw = ih * 1.6;
         s.addImage({ data: png.replace(/^data:/, ''), x: (W - iw) / 2, y: 0.7, w: iw, h: ih, rounding: false });
-        s.addText(pptRuns(sl.text, { fontFace: FONT, fontSize: sl.long ? 16 : 19, color: TXT }),
+        s.addText(pptRuns(tx(sl, 'text'), { fontFace: FONT, fontSize: sl.long ? 16 : 19, color: TXT }),
           { x: 0.6, y: 0.7 + ih + 0.15, w: 12.1, h: 7.5 - (0.7 + ih + 0.15) - 0.25, align: 'center', valign: 'top', lineSpacingMultiple: 1.15 });
       } else if (sl.type === 'text') {
         s = P.addSlide(); s.background = { color: BG };
-        tag(s, sl.tag || '');
-        s.addText(pptRuns(sl.title, { fontFace: FONT, fontSize: 44, bold: true, color: ACC }), { x: 0.6, y: 0.7, w: 12.1, h: 1.0 });
-        const lines = String(sl.body || '').split('\n').map(l => l.trim()).filter(Boolean);
+        tag(s, tx(sl, 'tag'));
+        s.addText(pptRuns(tx(sl, 'title'), { fontFace: FONT, fontSize: 44, bold: true, color: ACC }), { x: 0.6, y: 0.7, w: 12.1, h: 1.0 });
+        const lines = String(tx(sl, 'body')).split('\n').map(l => l.trim()).filter(Boolean);
         const gap = Math.min(0.75, 5.2 / Math.max(1, lines.length));
         lines.forEach((l, i) => {
           const y = 1.9 + i * gap, m = l.match(/^([^:]{1,40}):\s*(.+)$/);
@@ -693,7 +812,7 @@ async function downloadPptx() {
           } else s.addText(pptRuns(l, { fontFace: FONT, fontSize: 26, color: TXT }), { x: 0.6, y, w: 12.1, h: gap, valign: 'middle' });
         });
       } else if (sl.type === 'poll') {
-        const p = CFG.polls[sl.poll];
+        const p = pollT(CFG.polls[sl.poll]);
         if (!p) continue;
         s = pollSlide(p, null);
         s.addNotes(notesOf(sl));
@@ -706,7 +825,7 @@ async function downloadPptx() {
         s = P.addSlide(); s.background = { color: BG };
         tag(s, tx(sl, 'tag'));
         s.addText(plain(tx(sl, 'title')), { x: 0.6, y: 2.2, w: 12.1, h: 1.3, align: 'center', fontFace: FONT, fontSize: 52, bold: true, color: ACC });
-        s.addText('Who got the most answers right? Raise your hand!', { x: 0.6, y: 3.6, w: 12.1, h: 0.8, align: 'center', fontFace: FONT, fontSize: 24, color: MUT });
+        s.addText(u('rankS'), { x: 0.6, y: 3.6, w: 12.1, h: 0.8, align: 'center', fontFace: FONT, fontSize: 24, color: MUT });
       } else if (sl.type === 'end') {
         s = P.addSlide(); s.background = { color: BG };
         s.addText(tx(sl, 'tag').toUpperCase(), { x: 0, y: 2.0, w: W, h: 0.5, align: 'center', fontFace: FONT, fontSize: 16, bold: true, color: ACC, charSpacing: 6 });
@@ -715,7 +834,7 @@ async function downloadPptx() {
       }
       if (s) s.addNotes(notesOf(sl));
     }
-    await P.writeFile({ fileName: (CFG.cover.title || 'Presentation').replace(/[\\/:*?"<>|]/g, '') + '.pptx' });
+    await P.writeFile({ fileName: ((CFG.cover.title || 'Presentation') + (LANG !== 'en' ? ' (' + LANG.toUpperCase() + ')' : '')).replace(/[\\/:*?"<>|]/g, '') + '.pptx' });
   } catch (e) {
     alert('Não consegui gerar o .pptx: ' + (e && e.message ? e.message : e));
   } finally { pptBusy = false; btn.textContent = label; }
@@ -755,7 +874,7 @@ if (chan) chan.onmessage = e => {
   if (m.type === 'hello') sendNotes();
   if (m.type !== 'cmd') return;
   SFX.unlock();
-  ({ next: () => go(1), prev: () => go(-1), home: goHome, reveal, reopen, text: toggleText, mute: toggleMute, export: exportResults, pptx: downloadPptx, theme: toggleTheme })[m.cmd]?.();
+  ({ next: () => go(1), prev: () => go(-1), home: goHome, reveal, reopen, text: toggleText, mute: toggleMute, export: exportResults, pptx: downloadPptx, theme: toggleTheme, lang: () => setLang(m.lang || 'en') })[m.cmd]?.();
 };
 function openNotes() { window.open('notes.html', 'conto-notes', 'width=1100,height=720'); }
 
@@ -815,7 +934,8 @@ if (PREVIEW) {
   SFX.muted = true;
   addEventListener('message', e => {
     if (e.origin !== location.origin || !e.data || e.data.type !== 'show') return;
-    applyDeck(e.data.deck); idx = Math.max(0, Math.min(SLIDES.length - 1, e.data.index || 0)); render();
+    applyDeck(e.data.deck); if (e.data.lang && LANGS[e.data.lang]) LANG = e.data.lang;
+    idx = Math.max(0, Math.min(SLIDES.length - 1, e.data.index || 0)); render();
   });
 }
 
@@ -844,7 +964,8 @@ async function boot() {
   }
   CFG.key = KEY;
   try { sessionStorage.setItem('pkey', KEY); } catch (e) {}
-  if (PARAMS.has('key')) history.replaceState(null, '', location.pathname);  // tira a senha da barra de endereço
+  if (PARAMS.has('key')) history.replaceState(null, '', location.pathname);
+  api({ action: 'control', cmd: 'lang', lang: LANG }, 'POST');   // celulares no idioma escolhido  // tira a senha da barra de endereço
   render();
 }
 boot();
