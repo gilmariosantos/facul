@@ -96,6 +96,12 @@ function clean_deck(array $in): array
             }
             $o['poll'] = $pid;
             $used[$pid] = true;
+        } elseif (in_array($t, ['cover', 'join', 'rank', 'end'], true)) {
+            foreach (['tag' => 40, 'title' => 160, 'subtitle' => 200] as $k => $max) {
+                if (isset($sl[$k]) && trim((string)$sl[$k]) !== '') {
+                    $o[$k] = $str($sl[$k], $max);
+                }
+            }
         } elseif ($t === 'text') {
             $o['tag']   = $str($sl['tag'] ?? '', 40);
             $o['title'] = $str($sl['title'] ?? '', 120);

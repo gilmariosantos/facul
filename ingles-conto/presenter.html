@@ -152,6 +152,14 @@ let KEY = PARAMS.get('key') || '';
 try { if (!KEY) KEY = sessionStorage.getItem('pkey') || ''; } catch (e) {}
 const CFG = { key: '', join: window.APP.JOIN_URL || new URL('./', location.href).href, cover: window.APP.COVER, polls: {} };
 // texto do editor: **negrito**, “fala” ou "fala" e quebra de linha
+// textos editáveis de capa/QR/ranking/fim (com o padrão quando vazio)
+const DEF_TXT = {
+  cover: { tag: 'A short story' },
+  join:  { tag: 'Join the story', title: 'Take your phone\nand scan the code!' },
+  rank:  { tag: 'Final ranking', title: '🏆 And the winners are…' },
+  end:   { tag: 'The end', title: 'Thank you!', subtitle: 'Any questions? 🏍️' },
+};
+const tx = (sl, k) => (sl[k] && String(sl[k]).trim()) ? sl[k] : (DEF_TXT[sl.type] || {})[k] || '';
 function fmt(t) {
   return esc(t || '').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/“([^”]+)”/g, '<q>$1</q>')
     .replace(/&quot;(.+?)&quot;/g, '<q>$1</q>').replace(/\n/g, '<br>');
@@ -355,12 +363,12 @@ function render() {
   const C = CFG.cover;
 
   if (sl.type === 'cover') {
-    html = `<div class="slide cover"><div class="tag">A short story</div><h1>${esc(C.title)}</h1>
+    html = `<div class="slide cover"><div class="tag">${esc(tx(sl, 'tag'))}</div><h1>${esc(C.title)}</h1>
       <div class="meta">${esc(C.university)}<br><b>${esc(C.course)}</b><br>Teacher: <b>${esc(C.teacher)}</b><br>
       Student: <b>${esc(C.student)}</b> · ${esc(C.class)}</div></div>`;
   } else if (sl.type === 'join') {
-    html = `<div class="slide join"><div id="qr"></div><div class="info"><div class="tag">Join the story</div>
-      <h1>Take your phone<br>and scan the code!</h1><div class="url">${esc(CFG.join)}</div>
+    html = `<div class="slide join"><div id="qr"></div><div class="info"><div class="tag">${esc(tx(sl, 'tag'))}</div>
+      <h1>${fmt(tx(sl, 'title'))}</h1><div class="url">${esc(CFG.join)}</div>
       <div class="count">👥 <b id="pcount">0</b> people connected · type your nickname</div></div>
       <div class="people" id="people"></div></div>`;
   } else if (sl.type === 'scene') {
@@ -384,13 +392,13 @@ function render() {
     html = `<div class="slide"><div class="tag">${sl.tag}</div><h2>${sl.title}</h2><div class="grid">${sl.boxes.map(b =>
       `<div class="box${b.full ? ' full' : ''}"><div class="q">${b.q}<small>${b.s}</small></div><div class="a">${b.a}</div></div>`).join('')}</div></div>`;
   } else if (sl.type === 'rank') {
-    html = `<div class="slide rank"><div class="tag">Final ranking</div><h2>🏆 And the winners are…</h2>
+    html = `<div class="slide rank"><div class="tag">${esc(tx(sl, 'tag'))}</div><h2>${fmt(tx(sl, 'title'))}</h2>
       <div class="podium"><div class="pod p2" id="pod2"><div class="nm"></div><div class="pt"></div><div class="blk">2</div></div>
       <div class="pod p1" id="pod1"><div class="nm"></div><div class="pt"></div><div class="blk">1</div></div>
       <div class="pod p3" id="pod3"><div class="nm"></div><div class="pt"></div><div class="blk">3</div></div></div>
       <div class="others" id="others"></div></div>`;
   } else if (sl.type === 'end') {
-    html = `<div class="slide end"><div class="tag">The end</div><h1>Thank you!</h1><p>Any questions? 🏍️</p>
+    html = `<div class="slide end"><div class="tag">${esc(tx(sl, 'tag'))}</div><h1>${fmt(tx(sl, 'title'))}</h1><p>${fmt(tx(sl, 'subtitle'))}</p>
       <button id="restart" style="margin-top:40px;background:none;border:2px solid var(--chipline);color:var(--muted);font-size:24px;padding:12px 28px;border-radius:999px;cursor:pointer">⏮ Back to the start</button></div>`;
   }
   stage.innerHTML = html;
@@ -649,7 +657,7 @@ async function downloadPptx() {
       if (sl.type === 'cover') {
         const C = CFG.cover;
         s = P.addSlide(); s.background = { color: BG };
-        s.addText('A SHORT STORY', { x: 0, y: 1.6, w: W, h: 0.5, align: 'center', fontFace: FONT, fontSize: 16, bold: true, color: ACC, charSpacing: 6 });
+        s.addText(tx(sl, 'tag').toUpperCase(), { x: 0, y: 1.6, w: W, h: 0.5, align: 'center', fontFace: FONT, fontSize: 16, bold: true, color: ACC, charSpacing: 6 });
         s.addText(C.title, { x: 0.5, y: 2.1, w: W - 1, h: 1.3, align: 'center', fontFace: FONT, fontSize: 54, bold: true, color: ACC });
         s.addText([
           { text: C.university, options: { breakLine: true } },
@@ -696,14 +704,14 @@ async function downloadPptx() {
         continue;
       } else if (sl.type === 'rank') {
         s = P.addSlide(); s.background = { color: BG };
-        tag(s, 'Final ranking');
-        s.addText('And the winners are… 🏆', { x: 0.6, y: 2.2, w: 12.1, h: 1.3, align: 'center', fontFace: FONT, fontSize: 52, bold: true, color: ACC });
+        tag(s, tx(sl, 'tag'));
+        s.addText(plain(tx(sl, 'title')), { x: 0.6, y: 2.2, w: 12.1, h: 1.3, align: 'center', fontFace: FONT, fontSize: 52, bold: true, color: ACC });
         s.addText('Who got the most answers right? Raise your hand!', { x: 0.6, y: 3.6, w: 12.1, h: 0.8, align: 'center', fontFace: FONT, fontSize: 24, color: MUT });
       } else if (sl.type === 'end') {
         s = P.addSlide(); s.background = { color: BG };
-        s.addText('THE END', { x: 0, y: 2.0, w: W, h: 0.5, align: 'center', fontFace: FONT, fontSize: 16, bold: true, color: ACC, charSpacing: 6 });
-        s.addText('Thank you!', { x: 0, y: 2.5, w: W, h: 1.6, align: 'center', fontFace: FONT, fontSize: 80, bold: true, color: ACC });
-        s.addText('Any questions? 🏍️', { x: 0, y: 4.2, w: W, h: 0.8, align: 'center', fontFace: FONT, fontSize: 26, color: MUT });
+        s.addText(tx(sl, 'tag').toUpperCase(), { x: 0, y: 2.0, w: W, h: 0.5, align: 'center', fontFace: FONT, fontSize: 16, bold: true, color: ACC, charSpacing: 6 });
+        s.addText(plain(tx(sl, 'title')), { x: 0.4, y: 2.5, w: W - 0.8, h: 1.6, align: 'center', fontFace: FONT, fontSize: 72, bold: true, color: ACC, fit: 'shrink' });
+        s.addText(pptRuns(tx(sl, 'subtitle'), { fontFace: FONT, fontSize: 26, color: MUT }), { x: 0.4, y: 4.2, w: W - 0.8, h: 1.2, align: 'center', valign: 'top' });
       }
       if (s) s.addNotes(notesOf(sl));
     }

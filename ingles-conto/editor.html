@@ -245,7 +245,17 @@ function renderForm() {
   let h = `<h2>${ICON[sl.type]} Slide ${i + 1}: ${NAME[sl.type]}</h2>
     <div class="tools"><button data-a="up" ${i === 0 ? 'disabled' : ''}>↑ Subir</button><button data-a="down" ${i === last ? 'disabled' : ''}>↓ Descer</button>
     <button data-a="dup">⧉ Duplicar</button><button data-a="del" class="danger">🗑 Apagar</button></div>`;
+  const DEF = {
+    cover: { tag: 'A short story' },
+    join:  { tag: 'Join the story', title: 'Take your phone\nand scan the code!' },
+    rank:  { tag: 'Final ranking', title: '🏆 And the winners are…' },
+    end:   { tag: 'The end', title: 'Thank you!', subtitle: 'Any questions? 🏍️' },
+  }[sl.type];
+  const field = (k, label, area) => area
+    ? `<label>${label}</label><textarea data-k="${k}" rows="2" style="min-height:60px" placeholder="${esc(DEF[k])}">${esc(sl[k] ?? DEF[k])}</textarea>`
+    : `<label>${label}</label><input data-k="${k}" placeholder="${esc(DEF[k])}" value="${esc(sl[k] ?? DEF[k])}">`;
   if (sl.type === 'cover') {
+    h += field('tag', 'Etiqueta (acima do título)');
     const C = { ...window.APP.COVER, ...deck.cover };
     [['title', 'Título'], ['student', 'Aluno'], ['teacher', 'Professora'], ['course', 'Disciplina'], ['university', 'Universidade'], ['class', 'Turma']]
       .forEach(([k, l]) => { h += `<label>${l}</label><input data-c="${k}" value="${esc(C[k])}">`; });
@@ -270,8 +280,13 @@ function renderForm() {
       <label>Título</label><input data-k="title" value="${esc(sl.title)}">
       <label>Conteúdo</label><textarea data-k="body" rows="9">${esc(sl.body)}</textarea>
       <div class="hint">Uma linha por item. Use <b>palavra: tradução</b> para montar uma lista de vocabulário em duas colunas.</div>`;
-  } else {
-    h += `<p class="hint">Este slide não tem campos para editar. ${sl.type === 'join' ? 'Mostra o QR code e os apelidos de quem entrou.' : sl.type === 'rank' ? 'Mostra o pódio com os pontos do quiz.' : 'Tela final de agradecimento.'}</p>`;
+  } else if (sl.type === 'join') {
+    h += field('tag', 'Etiqueta') + field('title', 'Título (Enter = quebra de linha)', true)
+      + `<div class="hint">O QR code, o endereço e os apelidos de quem entrou aparecem sozinhos.</div>`;
+  } else if (sl.type === 'rank') {
+    h += field('tag', 'Etiqueta') + field('title', 'Título') + `<div class="hint">O pódio com os pontos do quiz aparece sozinho.</div>`;
+  } else if (sl.type === 'end') {
+    h += field('tag', 'Etiqueta') + field('title', 'Título') + field('subtitle', 'Subtítulo');
   }
   h += `<label>🧑‍🏫 Notas para a tela do apresentador</label><textarea data-k="notes" rows="4" style="min-height:80px">${esc(sl.notes || '')}</textarea>
     <div class="hint">${sl.type === 'scene' ? 'Se ficar vazio, a tela do apresentador mostra o texto da cena para você ler.' : 'O que você fala neste slide. Só aparece na sua tela (tecla N).'}</div>`;
