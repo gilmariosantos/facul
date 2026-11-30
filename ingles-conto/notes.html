@@ -55,6 +55,7 @@
   <button data-c="mute">Som (M)</button>
   <button data-c="export">📥 Exportar</button>
   <button data-c="pptx">💾 .pptx</button>
+  <button data-c="theme">☀️/🌙</button>
 </footer>
 <div id="off">Abra a apresentação (presenter.html) neste mesmo navegador.<br>Esta tela acompanha os slides e controla a apresentação.</div>
 
@@ -92,6 +93,7 @@ addEventListener('keydown', e => {
   else if (k === 'o') send('reopen');
   else if (k === 't') send('text');
   else if (k === 'm') send('mute');
+  else if (k === 'c') send('theme');
 });
 
 // cronômetro da apresentação

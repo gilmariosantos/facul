@@ -10,9 +10,15 @@
 <script src="confetti.js"></script>
 <script src="qrcode.js"></script>
 <style>
-  :root { --bg:#0f1830; --panel:#14213d; --text:#f5f5f5; --muted:#a9b4cc; --accent:#fca311; --red:#e63946; }
+  :root { --bg:#0f1830; --panel:#14213d; --text:#f5f5f5; --muted:#a9b4cc; --accent:#fca311; --red:#e63946;
+          --track:#22335c; --chipline:#31477a; --glow:#23386b; --ok:#2ecc71; --box:#1b2b52; --frame:#000; }
+  /* modo claro (tecla C) — bom para sala iluminada / projetor fraco */
+  body.light { --bg:#f5f7fc; --panel:#ffffff; --text:#14213d; --muted:#56627d; --accent:#d47f00; --red:#d62839;
+          --track:#e2e8f3; --chipline:#c5cfe3; --glow:#ffffff; --ok:#1e9e54; --box:#ffffff; --frame:#dde3ee; }
+  body.light .box, body.light .chip { box-shadow:0 6px 18px rgba(20,33,61,.08); }
+  body.light .scene .art svg { box-shadow:0 14px 34px rgba(20,33,61,.25); }
   * { box-sizing:border-box; }
-  html, body { margin:0; height:100%; background:#000; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--text); overflow:hidden; }
+  html, body { margin:0; height:100%; background:var(--frame); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--text); overflow:hidden; }
   #stage { position:absolute; left:50%; top:50%; width:1600px; height:900px; transform-origin:center; background:var(--bg); overflow:hidden; }
   .slide { position:absolute; inset:0; padding:56px 80px; display:flex; flex-direction:column; animation:fade .35s ease; }
   @keyframes fade { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:none; } }
@@ -20,7 +26,7 @@
   h1 { font-size:84px; margin:10px 0; line-height:1.05; }
   h2 { font-size:54px; margin:8px 0 24px; line-height:1.15; }
   /* capa */
-  .cover { justify-content:center; align-items:center; text-align:center; background:radial-gradient(circle at 50% 30%, #23386b, var(--bg) 70%); }
+  .cover { justify-content:center; align-items:center; text-align:center; background:radial-gradient(circle at 50% 30%, var(--glow), var(--bg) 70%); }
   .cover h1 { color:var(--accent); font-size:104px; letter-spacing:.03em; }
   .cover .meta { font-size:28px; line-height:1.7; color:var(--muted); margin-top:26px; }
   .cover .meta b { color:var(--text); }
@@ -34,7 +40,7 @@
   .join { flex-wrap:wrap; align-content:center; }
   .join h1 { font-size:64px; }
   .people { width:100%; margin-top:34px; display:flex; flex-wrap:wrap; gap:12px; justify-content:center; max-height:230px; overflow:hidden; }
-  .chip { background:#22335c; border:2px solid #31477a; color:var(--text); padding:8px 18px; border-radius:999px; font-size:26px; cursor:pointer; animation:pop .35s ease; }
+  .chip { background:var(--track); border:2px solid var(--chipline); color:var(--text); padding:8px 18px; border-radius:999px; font-size:26px; cursor:pointer; animation:pop .35s ease; }
   .chip:hover { border-color:var(--red); text-decoration:line-through; }
   @keyframes pop { from { transform:scale(.4); opacity:0; } to { transform:none; opacity:1; } }
   .poll.revealed .opts { gap:10px; margin-top:0; }
@@ -55,7 +61,7 @@
   .textslide { justify-content:center; }
   .textslide h1 { color:var(--accent); font-size:76px; margin-bottom:30px; }
   .textslide .lines { display:flex; flex-direction:column; gap:18px; font-size:42px; }
-  .textslide .pair { display:flex; gap:30px; align-items:baseline; border-bottom:1px solid #22335c; padding-bottom:12px; }
+  .textslide .pair { display:flex; gap:30px; align-items:baseline; border-bottom:1px solid var(--track); padding-bottom:12px; }
   .textslide .pair b { min-width:480px; color:var(--text); }
   .textslide .pair span { color:var(--muted); }
   .textslide p { margin:0; line-height:1.4; }
@@ -65,13 +71,13 @@
   /* votação */
   .poll .opts { margin-top:10px; display:flex; flex-direction:column; gap:26px; }
   .poll .row .lbl { display:flex; justify-content:space-between; font-size:38px; margin-bottom:10px; }
-  .poll .row .bar { height:42px; background:#22335c; border-radius:14px; overflow:hidden; }
+  .poll .row .bar { height:42px; background:var(--track); border-radius:14px; overflow:hidden; }
   .poll .row .bar span { display:block; height:100%; width:0; background:var(--accent); border-radius:14px; transition:width .9s cubic-bezier(.2,.8,.2,1); }
   .poll .row.win .lbl { color:var(--accent); font-weight:800; }
-  .poll .row.right .lbl { color:#2ecc71; font-weight:800; }
-  .poll .row.right .bar span { background:#2ecc71; }
+  .poll .row.right .lbl { color:var(--ok); font-weight:800; }
+  .poll .row.right .bar span { background:var(--ok); }
   .poll .row.wrong { opacity:.45; }
-  .tag.quiz { color:#2ecc71; }
+  .tag.quiz { color:var(--ok); }
   /* ranking */
   .rank { align-items:center; }
   .rank h2 { text-align:center; margin-bottom:10px; }
@@ -88,12 +94,12 @@
   .others { display:grid; grid-template-columns:1fr 1fr; gap:8px 50px; margin-top:26px; width:1100px; font-size:28px; color:var(--muted);
             opacity:0; transition:opacity .8s; }
   .others.show { opacity:1; }
-  .others div { display:flex; justify-content:space-between; border-bottom:1px solid #22335c; padding:4px 0; }
+  .others div { display:flex; justify-content:space-between; border-bottom:1px solid var(--track); padding:4px 0; }
   .others b { color:var(--text); }
   .timer { position:absolute; right:70px; top:40px; width:150px; height:150px; }
   .timer svg { width:100%; height:100%; transform:rotate(-90deg); }
   .timer circle { fill:none; stroke-width:12; }
-  .timer .bg { stroke:#22335c; }
+  .timer .bg { stroke:var(--track); }
   .timer .fg { stroke:var(--accent); stroke-linecap:round; transition:stroke-dashoffset .25s linear, stroke .3s; }
   .timer span { position:absolute; inset:0; display:grid; place-items:center; font-size:64px; font-weight:900; }
   .timer.hurry .fg { stroke:var(--red); }
@@ -104,10 +110,10 @@
   .poll .foot { margin-top:auto; display:flex; justify-content:space-between; align-items:center; font-size:28px; color:var(--muted); }
   .poll .mini { display:flex; align-items:center; gap:18px; }
   .poll .mini #qrmini { background:#fff; padding:6px; border-radius:10px; line-height:0; }
-  .live { color:#2ecc71; }
+  .live { color:var(--ok); }
   /* análise */
   .grid { display:grid; grid-template-columns:1fr 1fr; gap:34px; margin-top:16px; align-content:start; }
-  .box { background:#1b2b52; border-radius:22px; padding:30px 38px 34px; border-top:8px solid var(--accent); }
+  .box { background:var(--box); border-radius:22px; padding:30px 38px 34px; border-top:8px solid var(--accent); }
   .box .q { font-size:50px; font-weight:800; color:var(--accent); }
   .box .q small { font-size:28px; color:var(--muted); font-weight:500; margin-left:10px; }
   .box .a { font-size:36px; line-height:1.45; margin-top:16px; }
@@ -132,9 +138,9 @@
 <div id="bar">
   <button id="bHome">⏮ Início (Home)</button><button id="bPrev">◀ Voltar</button><button id="bNext">Avançar ▶</button>
   <button id="bReveal" class="hl">Mostrar resultado (R)</button><button id="bOpen">Reabrir votação (O)</button>
-  <button id="bText">Ocultar texto (T)</button><button id="bNotes">🧑‍🏫 Tela do apresentador (N)</button><button id="bExport">📥 Exportar resultado (E)</button><button id="bPptx">💾 Baixar .pptx (P)</button>
+  <button id="bText">Ocultar texto (T)</button><button id="bNotes">🧑‍🏫 Tela do apresentador (N)</button><button id="bExport">📥 Exportar resultado (E)</button><button id="bPptx">💾 Baixar .pptx (P)</button><button id="bTheme">☀️ Modo claro (C)</button>
   <span class="sp"></span>
-  <span>Home · ← → · R · O · T texto · N notas · E exportar · P .pptx · M som · F</span>
+  <span>Home · ← → · R · O · T texto · N notas · E · P · C claro/escuro · M som · F</span>
   <button id="bMute">Som (M)</button>
   <button id="bReset">Zerar votos</button>
 </div>
@@ -385,7 +391,7 @@ function render() {
       <div class="others" id="others"></div></div>`;
   } else if (sl.type === 'end') {
     html = `<div class="slide end"><div class="tag">The end</div><h1>Thank you!</h1><p>Any questions? 🏍️</p>
-      <button id="restart" style="margin-top:40px;background:none;border:2px solid #31477a;color:#a9b4cc;font-size:24px;padding:12px 28px;border-radius:999px;cursor:pointer">⏮ Back to the start</button></div>`;
+      <button id="restart" style="margin-top:40px;background:none;border:2px solid var(--chipline);color:var(--muted);font-size:24px;padding:12px 28px;border-radius:999px;cursor:pointer">⏮ Back to the start</button></div>`;
   }
   stage.innerHTML = html;
   stage.classList.toggle('notext', textHidden);
@@ -545,6 +551,7 @@ addEventListener('keydown', e => {
   else if (e.key.toLowerCase() === 'n') openNotes();
   else if (e.key.toLowerCase() === 'e') exportResults();
   else if (e.key.toLowerCase() === 'p') downloadPptx();
+  else if (e.key.toLowerCase() === 'c') toggleTheme();
   else if (e.key.toLowerCase() === 'f') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
 });
 document.getElementById('bHome').onclick = goHome;
@@ -557,6 +564,18 @@ document.getElementById('bText').onclick = toggleText;
 document.getElementById('bNotes').onclick = openNotes;
 document.getElementById('bExport').onclick = exportResults;
 document.getElementById('bPptx').onclick = () => downloadPptx();
+
+/* ---------- modo claro / escuro (C) ---------- */
+function applyTheme(light) {
+  document.body.classList.toggle('light', light);
+  document.getElementById('bTheme').textContent = light ? '🌙 Modo escuro (C)' : '☀️ Modo claro (C)';
+}
+function toggleTheme() {
+  const light = !document.body.classList.contains('light');
+  try { localStorage.setItem('theme', light ? 'light' : 'dark'); } catch (e) {}
+  applyTheme(light);
+}
+try { applyTheme(localStorage.getItem('theme') === 'light'); } catch (e) {}
 
 /* ---------- baixar a apresentação em PowerPoint (P) — versão offline ---------- */
 function loadScript(src) {
@@ -728,7 +747,7 @@ if (chan) chan.onmessage = e => {
   if (m.type === 'hello') sendNotes();
   if (m.type !== 'cmd') return;
   SFX.unlock();
-  ({ next: () => go(1), prev: () => go(-1), home: goHome, reveal, reopen, text: toggleText, mute: toggleMute, export: exportResults, pptx: downloadPptx })[m.cmd]?.();
+  ({ next: () => go(1), prev: () => go(-1), home: goHome, reveal, reopen, text: toggleText, mute: toggleMute, export: exportResults, pptx: downloadPptx, theme: toggleTheme })[m.cmd]?.();
 };
 function openNotes() { window.open('notes.html', 'conto-notes', 'width=1100,height=720'); }
 
