@@ -101,6 +101,9 @@ function clean_deck(array $in): array
             $o['title'] = $str($sl['title'] ?? '', 120);
             $o['body']  = $str($sl['body'] ?? '', 1500);
         }
+        if (isset($sl['notes']) && trim((string)$sl['notes']) !== '') {
+            $o['notes'] = $str($sl['notes'], 2000);   // roteiro da tela do apresentador
+        }
         $slides[] = $o;
     }
     if (!$slides) {
@@ -496,6 +499,33 @@ function st_ranking(): array
     $list = array_values($score);
     usort($list, fn($a, $b) => [$b['pts'], $b['ok'], $a['i']] <=> [$a['pts'], $a['ok'], $b['i']]);
     return array_map(function ($r) { unset($r['i']); return $r; }, $list);
+}
+
+/** Tudo para exportar: ranking, respostas de cada jogador e resumo por pergunta. */
+function st_export(): array
+{
+    $timings = st_timings();
+    $rank    = st_ranking();
+    $polls   = [];
+    $answers = [];   // token => [poll => ['opt' => i, 'pts' => n]]
+    foreach (polls() as $id => $p) {
+        $votes  = st_votes($id);
+        $pts    = poll_points($id, $timings[$id] ?? null);
+        $counts = array_fill(0, count($p['options']), 0);
+        foreach ($votes as $t => $v) {
+            if (isset($counts[$v['o']])) {
+                $counts[$v['o']]++;
+            }
+            $answers[$t][$id] = ['opt' => $v['o'], 'pts' => $pts[$t] ?? 0];
+        }
+        $polls[$id] = ['question' => $p['question'], 'options' => $p['options'],
+                       'correct' => $p['correct'] ?? null, 'counts' => $counts, 'total' => count($votes)];
+    }
+    $players = [];
+    foreach ($rank as $i => $r) {
+        $players[] = ['pos' => $i + 1, 'nick' => $r['n'], 'pts' => $r['pts'], 'ok' => $r['ok'], 'answers' => $answers[$r['t']] ?? new stdClass()];
+    }
+    return ['date' => date('Y-m-d H:i'), 'players' => $players, 'polls' => $polls];
 }
 
 /* ---------- Participantes (apelidos) ---------- */

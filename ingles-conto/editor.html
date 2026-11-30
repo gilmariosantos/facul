@@ -273,6 +273,8 @@ function renderForm() {
   } else {
     h += `<p class="hint">Este slide não tem campos para editar. ${sl.type === 'join' ? 'Mostra o QR code e os apelidos de quem entrou.' : sl.type === 'rank' ? 'Mostra o pódio com os pontos do quiz.' : 'Tela final de agradecimento.'}</p>`;
   }
+  h += `<label>🧑‍🏫 Notas para a tela do apresentador</label><textarea data-k="notes" rows="4" style="min-height:80px">${esc(sl.notes || '')}</textarea>
+    <div class="hint">${sl.type === 'scene' ? 'Se ficar vazio, a tela do apresentador mostra o texto da cena para você ler.' : 'O que você fala neste slide. Só aparece na sua tela (tecla N).'}</div>`;
   f.innerHTML = h;
 
   f.querySelectorAll('[data-k]').forEach(el => el.addEventListener(el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : 'input', () => {

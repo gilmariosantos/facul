@@ -38,4 +38,12 @@ Barras de votação ao vivo: `LIVE_BARS` em `config.js` (`true` = ao vivo, `fals
 
 Atualização automática dos celulares: a página da turma confere `version.json` a cada 30 s (e quando o celular volta da tela apagada). Se mudou, recarrega sozinha, mantendo apelido e partida. Antes de cada commit que mude o `index.html`, rode `./bump-version.sh`.
 
+Tela do apresentador: tecla **N** (ou botão no rodapé) abre uma segunda janela com o roteiro do slide atual, o próximo slide, a situação da votação, o cronômetro da apresentação e botões para controlar tudo. Deixe-a no notebook e a apresentação no projetor (mesmo navegador). As notas de cada slide são editáveis no editor.
+
+Texto das cenas: tecla **T** oculta/mostra (padrão: mostrando). Oculto, a turma só ouve e o quiz testa compreensão oral.
+
+Exportar resultado: tecla **E** baixa uma planilha (CSV, abre no Excel) com ranking, a resposta de cada aluno em cada pergunta e o resumo por pergunta.
+
+Confete: no pódio do ranking, no celular de quem acerta o quiz e no celular dos 3 primeiros.
+
 Teclas na apresentação: Home volta ao início · → avança · ← volta · R mostra resultado · O reabre votação (com tempo novo) · M som · F tela cheia.

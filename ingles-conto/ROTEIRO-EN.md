@@ -10,19 +10,20 @@ Word versions (English + Portuguese): [docs/](docs/)
 |---|---|---|
 | 1 | Cover | "Good evening, everyone! My name is Gilmário, and today I'm going to tell you a short story: *The Missing Motorbike*." |
 | 2 | QR code | "Please take your phones, scan the code and type your nickname. You are going to play during the story!" (wait ~30 s) |
-| 3–6 | Scenes 1 to 4 | Read the story (below). |
-| 7 | **Quiz:** How many classmates helped Marcos? | "Quiz time! Answer fast: fast answers win more points!" … "Eight classmates!" |
-| 8 | Scene 5 | Read the story. |
-| 9 | **Quiz:** How long did they look for it? | "How long did they look for the motorbike?" … "Twenty minutes!" |
-| 10 | **Vote:** What happened to the motorbike? | "Wait! Before I continue… what do you think happened?" … "Most of you think ___. Let's see!" |
-| 11 | Scene 6 | Read the story (the twist). |
-| 12 | **Quiz:** Where was the motorbike? | "So… where was the motorbike?" … "At the mechanic's! Poor Marcos!" |
-| 13–14 | Scenes 7 and 8 | Read the story. |
-| 15 | **Vote:** Have you ever forgotten something like this? | "Now be honest…" … "So we are all a little bit like Marcos!" |
-| 16 | Final ranking | "And now… who are the winners?" (podium 3rd, 2nd, 1st) "Congratulations! Let's give them a round of applause!" |
-| 17 | The end | "Thank you very much! Any questions?" |
+| 3 | Key words | "Before the story, let's learn some key words." Read each word; the class repeats. |
+| 4–7 | Scenes 1 to 4 | Read the story (below). |
+| 8 | **Quiz:** How many classmates helped Marcos? | "Quiz time! Answer fast: fast answers win more points!" … "Eight classmates!" |
+| 9 | Scene 5 | Read the story. |
+| 10 | **Quiz:** How long did they look for it? | "How long did they look for the motorbike?" … "Twenty minutes!" |
+| 11 | **Vote:** What happened to the motorbike? | "Wait! Before I continue… what do you think happened?" … "Most of you think ___. Let's see!" |
+| 12 | Scene 6 | Read the story (the twist). |
+| 13 | **Quiz:** Where was the motorbike? | "So… where was the motorbike?" … "At the mechanic's! Poor Marcos!" |
+| 14–15 | Scenes 7 and 8 | Read the story. |
+| 16 | **Vote:** Have you ever forgotten something like this? | "Now be honest…" … "So we are all a little bit like Marcos!" |
+| 17 | Final ranking | "And now… who are the winners?" (podium 3rd, 2nd, 1st) "Congratulations! Let's give them a round of applause!" |
+| 18 | The end | "Thank you very much! Any questions?" |
 
-Keys: → next · R show result · O reopen vote · M sound · Home back to start. Each vote has 20 s; the result appears automatically.
+Keys: → next · R show result · O reopen vote · T hide/show scene text · N presenter view (script) · E export results · M sound · Home back to start. Each vote has 20 s; the result appears automatically.
 
 ## The story
 

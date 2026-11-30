@@ -68,6 +68,13 @@ try {
             save_deck($deck);
             out(['ok' => true, 'slides' => count($deck['slides']), 'polls' => count($deck['polls'])]);
 
+        // Exportar resultado (apresentador)
+        case 'export':
+            if (!is_presenter()) {
+                out(['ok' => false, 'error' => 'forbidden'], 403);
+            }
+            out(['ok' => true] + st_export());
+
         // Confere a senha do apresentador
         case 'auth':
             out(['ok' => is_presenter()], is_presenter() ? 200 : 403);
