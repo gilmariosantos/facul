@@ -44,6 +44,8 @@ Texto das cenas: tecla **T** oculta/mostra (padrão: mostrando). Oculto, a turma
 
 Exportar resultado: tecla **E** baixa uma planilha (CSV, abre no Excel) com ranking, a resposta de cada aluno em cada pergunta e o resumo por pergunta.
 
+Versão offline em PowerPoint: tecla **P** (ou botão "Baixar .pptx") gera um .pptx com todos os slides atuais (inclusive os editados): cenas com ilustração e texto, vocabulário, cada pergunta com opções A/B/C/D para responder levantando a mão e, nos quizzes, um slide seguinte com a resposta certa em verde. O roteiro de cada slide vai nas anotações do apresentador. Gere com a senha (para incluir as respostas certas) e guarde no notebook/pen drive como plano B sem internet.
+
 Confete: no pódio do ranking, no celular de quem acerta o quiz e no celular dos 3 primeiros.
 
 Teclas na apresentação: Home volta ao início · → avança · ← volta · R mostra resultado · O reabre votação (com tempo novo) · M som · F tela cheia.

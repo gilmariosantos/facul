@@ -132,9 +132,9 @@
 <div id="bar">
   <button id="bHome">⏮ Início (Home)</button><button id="bPrev">◀ Voltar</button><button id="bNext">Avançar ▶</button>
   <button id="bReveal" class="hl">Mostrar resultado (R)</button><button id="bOpen">Reabrir votação (O)</button>
-  <button id="bText">Ocultar texto (T)</button><button id="bNotes">🧑‍🏫 Tela do apresentador (N)</button><button id="bExport">📥 Exportar resultado (E)</button>
+  <button id="bText">Ocultar texto (T)</button><button id="bNotes">🧑‍🏫 Tela do apresentador (N)</button><button id="bExport">📥 Exportar resultado (E)</button><button id="bPptx">💾 Baixar .pptx (P)</button>
   <span class="sp"></span>
-  <span>Home · ← → · R · O · T texto · N notas · E exportar · M som · F tela cheia</span>
+  <span>Home · ← → · R · O · T texto · N notas · E exportar · P .pptx · M som · F</span>
   <button id="bMute">Som (M)</button>
   <button id="bReset">Zerar votos</button>
 </div>
@@ -544,6 +544,7 @@ addEventListener('keydown', e => {
   else if (e.key.toLowerCase() === 't') toggleText();
   else if (e.key.toLowerCase() === 'n') openNotes();
   else if (e.key.toLowerCase() === 'e') exportResults();
+  else if (e.key.toLowerCase() === 'p') downloadPptx();
   else if (e.key.toLowerCase() === 'f') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
 });
 document.getElementById('bHome').onclick = goHome;
@@ -555,6 +556,143 @@ document.getElementById('bMute').onclick = toggleMute;
 document.getElementById('bText').onclick = toggleText;
 document.getElementById('bNotes').onclick = openNotes;
 document.getElementById('bExport').onclick = exportResults;
+document.getElementById('bPptx').onclick = () => downloadPptx();
+
+/* ---------- baixar a apresentação em PowerPoint (P) — versão offline ---------- */
+function loadScript(src) {
+  return new Promise((ok, fail) => {
+    if (window.PptxGenJS) return ok();
+    const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = fail; document.head.appendChild(sc);
+  });
+}
+function svgToPng(svg, w = 1600, h = 1000) {
+  return new Promise((ok, fail) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      ok(c.toDataURL('image/png'));
+    };
+    img.onerror = fail;
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  });
+}
+// **negrito** e “falas” viram trechos formatados no PowerPoint
+function pptRuns(t, base) {
+  const out = [];
+  const bold = (str, opt) => str.split(/(\*\*[^*]+\*\*)/).forEach(part => {
+    if (!part) return;
+    out.push(part.startsWith('**') && part.endsWith('**') && part.length > 4
+      ? { text: part.slice(2, -2), options: { ...opt, bold: true } } : { text: part, options: { ...opt } });
+  });
+  String(t || '').split(/(“[^”]*”|"[^"]*")/).forEach(seg => {   // falas entre aspas em laranja (com negrito dentro)
+    if (!seg) return;
+    bold(seg, /^[“"]/.test(seg) ? { ...base, color: 'FCA311' } : base);
+  });
+  return out.length ? out : [{ text: '', options: base }];
+}
+let pptBusy = false;
+async function downloadPptx() {
+  if (pptBusy) return;
+  const btn = document.getElementById('bPptx'), label = btn.textContent;
+  pptBusy = true; btn.textContent = 'Gerando .pptx…';
+  try {
+    await loadScript('pptxgen.bundle.js');
+    const P = new PptxGenJS();
+    P.layout = 'LAYOUT_WIDE';                     // 13,33 × 7,5 pol (16:9)
+    P.title = CFG.cover.title; P.author = CFG.cover.student; P.company = 'UFT';
+    const BG = '0F1830', ACC = 'FCA311', TXT = 'F5F5F5', MUT = 'A9B4CC', BOX = '22335C', OK = '2ECC71', FONT = 'Calibri';
+    const W = 13.333;
+    const tag = (sl, t, color = ACC) => sl.addText(t.toUpperCase(), { x: 0.6, y: 0.25, w: 10, h: 0.4, fontFace: FONT, fontSize: 13, bold: true, color, charSpacing: 4 });
+    const notesOf = sl => plain(sl.notes) || (sl.type === 'scene' ? plain(sl.text) : '');
+    const letters = 'ABCDEF';
+
+    const pollSlide = (p, answer) => {
+      const s = P.addSlide(); s.background = { color: BG };
+      tag(s, answer ? 'Answer' : (p.quiz ? 'Quiz! Raise your hand ✋' : 'Vote! Raise your hand ✋'), answer || p.quiz ? OK : ACC);
+      s.addText(p.question, { x: 0.6, y: 0.7, w: 12.1, h: 1.1, fontFace: FONT, fontSize: 34, bold: true, color: TXT, valign: 'middle' });
+      const n = p.options.length, gap = Math.min(1.15, 4.9 / n);
+      p.options.forEach((o, i) => {
+        const y = 2.05 + i * gap, right = answer && i === answer.correct, dim = answer && !right;
+        s.addShape(P.ShapeType.roundRect, { x: 0.9, y, w: 11.5, h: gap - 0.18, rectRadius: 0.12,
+          fill: { color: right ? '1E5631' : dim ? '18223F' : BOX }, line: { color: right ? OK : BOX, width: right ? 2 : 0.5 } });
+        s.addShape(P.ShapeType.ellipse, { x: 1.1, y: y + (gap - 0.18 - 0.62) / 2, w: 0.62, h: 0.62, fill: { color: right ? OK : dim ? '2B3F6E' : ACC } });
+        s.addText(letters[i], { x: 1.1, y: y + (gap - 0.18 - 0.62) / 2, w: 0.62, h: 0.62, align: 'center', valign: 'middle', fontFace: FONT, fontSize: 20, bold: true, color: '14213D' });
+        s.addText((right ? '✅ ' : '') + o, { x: 2.0, y, w: 10.2, h: gap - 0.18, valign: 'middle', fontFace: FONT, fontSize: 24, bold: right, color: dim ? '6C7A99' : TXT });
+      });
+      return s;
+    };
+
+    let answers = null;   // respostas certas: só o apresentador (com senha) recebe
+    try { const d = await api({ action: 'export' }); if (d && d.ok) answers = d.polls; } catch (e) {}
+    for (const sl of SLIDES) {
+      let s;
+      if (sl.type === 'cover') {
+        const C = CFG.cover;
+        s = P.addSlide(); s.background = { color: BG };
+        s.addText('A SHORT STORY', { x: 0, y: 1.6, w: W, h: 0.5, align: 'center', fontFace: FONT, fontSize: 16, bold: true, color: ACC, charSpacing: 6 });
+        s.addText(C.title, { x: 0.5, y: 2.1, w: W - 1, h: 1.3, align: 'center', fontFace: FONT, fontSize: 54, bold: true, color: ACC });
+        s.addText([
+          { text: C.university, options: { breakLine: true } },
+          { text: C.course, options: { bold: true, color: TXT, breakLine: true } },
+          { text: 'Teacher: ' + C.teacher, options: { breakLine: true } },
+          { text: 'Student: ' + C.student + ' · ' + C.class },
+        ], { x: 0.5, y: 3.7, w: W - 1, h: 2, align: 'center', fontFace: FONT, fontSize: 18, color: MUT, lineSpacingMultiple: 1.3 });
+      } else if (sl.type === 'join') {
+        s = P.addSlide(); s.background = { color: BG };
+        tag(s, "Let's play");
+        s.addText('Raise your hand to answer! ✋', { x: 0.6, y: 2.4, w: 12.1, h: 1.4, align: 'center', fontFace: FONT, fontSize: 48, bold: true, color: TXT });
+        s.addText('Offline version: answer the questions with your hand. Count your correct answers!', { x: 0.6, y: 3.9, w: 12.1, h: 0.8, align: 'center', fontFace: FONT, fontSize: 20, color: MUT });
+      } else if (sl.type === 'scene') {
+        s = P.addSlide(); s.background = { color: BG };
+        tag(s, sl.tag || 'Scene');
+        const png = await svgToPng((ART[sl.art] || ART.s1)());
+        const ih = sl.long ? 4.1 : 4.55, iw = ih * 1.6;
+        s.addImage({ data: png.replace(/^data:/, ''), x: (W - iw) / 2, y: 0.7, w: iw, h: ih, rounding: false });
+        s.addText(pptRuns(sl.text, { fontFace: FONT, fontSize: sl.long ? 16 : 19, color: TXT }),
+          { x: 0.6, y: 0.7 + ih + 0.15, w: 12.1, h: 7.5 - (0.7 + ih + 0.15) - 0.25, align: 'center', valign: 'top', lineSpacingMultiple: 1.15 });
+      } else if (sl.type === 'text') {
+        s = P.addSlide(); s.background = { color: BG };
+        tag(s, sl.tag || '');
+        s.addText(pptRuns(sl.title, { fontFace: FONT, fontSize: 44, bold: true, color: ACC }), { x: 0.6, y: 0.7, w: 12.1, h: 1.0 });
+        const lines = String(sl.body || '').split('\n').map(l => l.trim()).filter(Boolean);
+        const gap = Math.min(0.75, 5.2 / Math.max(1, lines.length));
+        lines.forEach((l, i) => {
+          const y = 1.9 + i * gap, m = l.match(/^([^:]{1,40}):\s*(.+)$/);
+          if (m) {
+            s.addText(m[1], { x: 0.6, y, w: 5, h: gap, valign: 'middle', fontFace: FONT, fontSize: 26, bold: true, color: TXT });
+            s.addText(m[2], { x: 5.8, y, w: 6.9, h: gap, valign: 'middle', fontFace: FONT, fontSize: 26, color: MUT });
+            s.addShape(P.ShapeType.line, { x: 0.6, y: y + gap, w: 12.1, h: 0, line: { color: BOX, width: 1 } });
+          } else s.addText(pptRuns(l, { fontFace: FONT, fontSize: 26, color: TXT }), { x: 0.6, y, w: 12.1, h: gap, valign: 'middle' });
+        });
+      } else if (sl.type === 'poll') {
+        const p = CFG.polls[sl.poll];
+        if (!p) continue;
+        s = pollSlide(p, null);
+        s.addNotes(notesOf(sl));
+        if (p.quiz) {   // a resposta certa vem do servidor (não fica no site público)
+          const correct = answers?.[sl.poll]?.correct ?? null;
+          if (correct !== null) { const a = pollSlide(p, { correct }); a.addNotes(notesOf(sl)); }
+        }
+        continue;
+      } else if (sl.type === 'rank') {
+        s = P.addSlide(); s.background = { color: BG };
+        tag(s, 'Final ranking');
+        s.addText('And the winners are… 🏆', { x: 0.6, y: 2.2, w: 12.1, h: 1.3, align: 'center', fontFace: FONT, fontSize: 52, bold: true, color: ACC });
+        s.addText('Who got the most answers right? Raise your hand!', { x: 0.6, y: 3.6, w: 12.1, h: 0.8, align: 'center', fontFace: FONT, fontSize: 24, color: MUT });
+      } else if (sl.type === 'end') {
+        s = P.addSlide(); s.background = { color: BG };
+        s.addText('THE END', { x: 0, y: 2.0, w: W, h: 0.5, align: 'center', fontFace: FONT, fontSize: 16, bold: true, color: ACC, charSpacing: 6 });
+        s.addText('Thank you!', { x: 0, y: 2.5, w: W, h: 1.6, align: 'center', fontFace: FONT, fontSize: 80, bold: true, color: ACC });
+        s.addText('Any questions? 🏍️', { x: 0, y: 4.2, w: W, h: 0.8, align: 'center', fontFace: FONT, fontSize: 26, color: MUT });
+      }
+      if (s) s.addNotes(notesOf(sl));
+    }
+    await P.writeFile({ fileName: (CFG.cover.title || 'Presentation').replace(/[\\/:*?"<>|]/g, '') + '.pptx' });
+  } catch (e) {
+    alert('Não consegui gerar o .pptx: ' + (e && e.message ? e.message : e));
+  } finally { pptBusy = false; btn.textContent = label; }
+}
 
 /* ---------- texto das cenas (T) ---------- */
 let textHidden = false;
@@ -590,7 +728,7 @@ if (chan) chan.onmessage = e => {
   if (m.type === 'hello') sendNotes();
   if (m.type !== 'cmd') return;
   SFX.unlock();
-  ({ next: () => go(1), prev: () => go(-1), home: goHome, reveal, reopen, text: toggleText, mute: toggleMute, export: exportResults })[m.cmd]?.();
+  ({ next: () => go(1), prev: () => go(-1), home: goHome, reveal, reopen, text: toggleText, mute: toggleMute, export: exportResults, pptx: downloadPptx })[m.cmd]?.();
 };
 function openNotes() { window.open('notes.html', 'conto-notes', 'width=1100,height=720'); }
 
