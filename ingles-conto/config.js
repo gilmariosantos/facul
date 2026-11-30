@@ -13,7 +13,7 @@ window.APP = {
   LIVE_BARS: true,
 
   // Tempo de cada votação em segundos (0 = sem cronômetro)
-  POLL_SECONDS: 20,
+  POLL_SECONDS: 25,
 
   // true = ao acabar o tempo, mostra o resultado sozinho
   AUTO_REVEAL: true,
