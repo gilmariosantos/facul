@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manual rápido — The Missing Motorbike</title>
+<style>
+  :root { --bg:#0f1830; --card:#14213d; --line:#2b3f6e; --text:#f5f5f5; --muted:#a9b4cc; --accent:#fca311; --ok:#2ecc71; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:28px 22px 60px; }
+  h1 { color:var(--accent); font-size:30px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 22px; }
+  nav { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:26px; }
+  nav a, .links a { background:var(--card); border:1px solid var(--line); color:var(--text); text-decoration:none; padding:8px 14px; border-radius:999px; font-size:14px; }
+  nav a:hover, .links a:hover { border-color:var(--accent); }
+  section { background:var(--card); border-radius:16px; padding:20px 24px; margin-bottom:18px; border-left:6px solid var(--accent); }
+  h2 { margin:0 0 6px; font-size:22px; }
+  h2 span { color:var(--accent); }
+  .lead { color:var(--muted); margin:0 0 12px; }
+  ol, ul { margin:0; padding-left:24px; }
+  li { margin:6px 0; }
+  ul.check { list-style:none; padding-left:0; }
+  ul.check li label { display:flex; gap:10px; align-items:flex-start; cursor:pointer; }
+  ul.check input { width:20px; height:20px; margin-top:2px; accent-color:var(--ok); flex:none; }
+  ul.check input:checked + span { color:var(--muted); text-decoration:line-through; }
+  kbd { background:#0b1226; border:1px solid var(--line); border-bottom-width:3px; border-radius:6px; padding:1px 8px; font:600 14px ui-monospace,Consolas,monospace; color:var(--accent); white-space:nowrap; }
+  code { background:#0b1226; padding:1px 6px; border-radius:5px; font-size:14px; }
+  table { width:100%; border-collapse:collapse; margin-top:8px; }
+  th, td { text-align:left; padding:9px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-size:13px; text-transform:uppercase; letter-spacing:.06em; }
+  td:first-child { white-space:nowrap; }
+  a { color:var(--accent); }
+  .links { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .tip { margin-top:12px; color:var(--muted); font-size:14px; }
+  .print { float:right; background:var(--accent); color:#14213d; border:0; border-radius:10px; padding:9px 16px; font-weight:800; cursor:pointer; }
+  @media print {
+    body { background:#fff; color:#000; font-size:12pt; }
+    main { padding:0; max-width:none; }
+    nav, .print { display:none; }
+    section { background:#fff; border:1px solid #ccc; border-left:6px solid #fca311; break-inside:avoid; padding:12px 16px; margin-bottom:10px; }
+    h1, h2 span, a { color:#b36b00; }
+    .sub, .lead, th, .tip { color:#444; }
+    kbd, code { background:#f3f3f3; color:#000; border-color:#bbb; }
+    th, td { border-color:#ddd; padding:5px 8px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <button class="print" onclick="print()">🖨️ Imprimir</button>
+  <h1>Manual rápido — The Missing Motorbike</h1>
+  <p class="sub">Produção e Compreensão Oral em Língua Inglesa I · UFT Porto Nacional · Acadêmico Gilmário Batista</p>
+
+  <nav>
+    <a href="#antes">1. Antes de sair</a><a href="#ligar">2. Ao ligar o notebook</a><a href="#durante">3. Durante</a>
+    <a href="#erro">4. Se der errado</a><a href="#depois">5. Depois</a>
+  </nav>
+
+  <section id="antes">
+    <h2><span>1.</span> Antes de sair de casa</h2>
+    <p class="lead">Faça na véspera ou de manhã; leva uns 10 minutos. Clique para marcar.</p>
+    <ul class="check">
+      <li><label><input type="checkbox"><span>A API da Hostinger está com o <code>api.php</code> e o <code>lib.php</code> mais recentes. Teste: abrir <a href="https://api-conto.gtechsistemas.com/api.php?action=config" target="_blank">api.php?action=config</a> e ver <code>"storage":"mysql"</code></span></label></li>
+      <li><label><input type="checkbox"><span>Apresentação testada de ponta a ponta com 2 ou 3 celulares</span></label></li>
+      <li><label><input type="checkbox"><span><b>Plano B:</b> .pptx gerado (tecla <kbd>P</kbd>, já logado) e salvo no notebook <b>e</b> num pen drive</span></label></li>
+      <li><label><input type="checkbox"><span>Notebook carregado + carregador + adaptador HDMI</span></label></li>
+      <li><label><input type="checkbox"><span>Roteiro em Word impresso (opcional)</span></label></li>
+    </ul>
+  </section>
+
+  <section id="ligar">
+    <h2><span>2.</span> Ao ligar o notebook na sala</h2>
+    <p class="lead">Siga na ordem; em 3 minutos está tudo pronto.</p>
+    <ol>
+      <li>Conecte o projetor e aperte <kbd>Win</kbd> + <kbd>P</kbd> → <b>Estender</b> (projetor = segunda tela).</li>
+      <li>Conecte a internet (Wi-Fi da UFT ou roteador do celular) e a caixa de som.</li>
+      <li>No Chrome, abra a <a href="https://gilmariosantos.github.io/facul/ingles-conto/presenter.html" target="_blank">apresentação</a> e digite a senha.</li>
+      <li>Aperte <kbd>Ctrl</kbd> + <kbd>F5</kbd> para carregar a versão mais nova.</li>
+      <li>Passe o mouse no rodapé e clique em <b>Zerar votos</b> (começa a partida do zero).</li>
+      <li>Aperte <kbd>Home</kbd> para ir à capa.</li>
+      <li>Aperte <kbd>N</kbd>: abre a tela do apresentador. Deixe-a no notebook.</li>
+      <li>Arraste a janela da apresentação para o projetor, <b>clique uma vez nela</b> (libera o som) e aperte <kbd>F</kbd> (tela cheia).</li>
+      <li>Avance para o slide do QR code e espere a turma entrar com o apelido (uns 30 s).</li>
+    </ol>
+  </section>
+
+  <section id="durante">
+    <h2><span>3.</span> Durante a apresentação</h2>
+    <p class="lead">Controle tudo pela tela do apresentador (botões grandes) ou pelo teclado.</p>
+    <table>
+      <tr><th>Tecla</th><th>O que faz</th></tr>
+      <tr><td><kbd>→</kbd> ou <kbd>Espaço</kbd></td><td>Avança o slide</td></tr>
+      <tr><td><kbd>←</kbd></td><td>Volta o slide</td></tr>
+      <tr><td><kbd>Home</kbd></td><td>Volta para a capa</td></tr>
+      <tr><td><kbd>R</kbd></td><td>Mostra o resultado da votação agora (sem esperar o tempo)</td></tr>
+      <tr><td><kbd>O</kbd></td><td>Reabre a votação com 20 s novos</td></tr>
+      <tr><td><kbd>T</kbd></td><td>Oculta ou mostra o texto das cenas no telão</td></tr>
+      <tr><td><kbd>N</kbd></td><td>Abre a tela do apresentador</td></tr>
+      <tr><td><kbd>M</kbd></td><td>Liga ou desliga o som</td></tr>
+      <tr><td><kbd>F</kbd></td><td>Tela cheia</td></tr>
+      <tr><td><kbd>E</kbd></td><td>Baixa a planilha com o resultado</td></tr>
+      <tr><td><kbd>P</kbd></td><td>Baixa a apresentação em PowerPoint</td></tr>
+    </table>
+    <ul style="margin-top:14px">
+      <li><b>Cenas:</b> leia o texto que aparece na tela do apresentador, olhando para a turma.</li>
+      <li><b>Votações e quizzes:</b> a pergunta abre sozinha, são 20 s e o resultado aparece sozinho; leia a fala do roteiro.</li>
+      <li><b>Ranking:</b> espere o pódio subir (3º, 2º, 1º) e puxe os aplausos.</li>
+    </ul>
+  </section>
+
+  <section id="erro">
+    <h2><span>4.</span> Se algo der errado</h2>
+    <table>
+      <tr><th>Problema</th><th>Solução rápida</th></tr>
+      <tr><td>Sem som</td><td>Clique uma vez na janela da apresentação; aperte <kbd>M</kbd>; confira o volume da caixa</td></tr>
+      <tr><td>Celular não abre pelo QR code</td><td>Peça para usar os dados móveis ou digitar o endereço que aparece embaixo do QR code</td></tr>
+      <tr><td>Celular pede o apelido de novo</td><td>Normal depois do <b>Zerar votos</b>: é só digitar de novo</td></tr>
+      <tr><td>Apelido inadequado no telão</td><td>No slide do QR code, clique no apelido para remover e bloquear</td></tr>
+      <tr><td>Votação fechou cedo demais</td><td>Aperte <kbd>O</kbd> para reabrir com 20 s novos</td></tr>
+      <tr><td>Tela do apresentador parada</td><td>Feche e aperte <kbd>N</kbd> de novo (as duas janelas no mesmo Chrome)</td></tr>
+      <tr><td>Abriu no slide errado</td><td>Aperte <kbd>Home</kbd></td></tr>
+      <tr><td>Internet caiu</td><td>Abra o <b>.pptx do pen drive</b> no PowerPoint: perguntas com A/B/C/D por mão levantada e a resposta no slide seguinte</td></tr>
+    </table>
+  </section>
+
+  <section id="depois">
+    <h2><span>5.</span> Depois de apresentar</h2>
+    <ol>
+      <li>Aperte <kbd>E</kbd> e guarde a planilha do resultado (ranking e respostas de cada aluno) para entregar à professora, se ela pedir.</li>
+      <li>Passe o mouse no rodapé e clique em <b>Zerar votos</b> para limpar os dados da turma.</li>
+      <li>Feche as duas janelas (apresentação e tela do apresentador).</li>
+    </ol>
+    <div class="links">
+      <a href="https://gilmariosantos.github.io/facul/ingles-conto/presenter.html" target="_blank">▶ Apresentação</a>
+      <a href="https://gilmariosantos.github.io/facul/ingles-conto/" target="_blank">📱 Página da turma (QR code)</a>
+      <a href="https://gilmariosantos.github.io/facul/ingles-conto/editor.html" target="_blank">✏️ Editor de slides</a>
+    </div>
+    <p class="tip">Dica: salve este arquivo na Área de Trabalho e abra com dois cliques; os links abrem direto no navegador.</p>
+  </section>
+</main>
+<script>
+  // lembra o que já foi marcado no checklist (neste computador)
+  document.querySelectorAll('ul.check input').forEach((c, i) => {
+    try { c.checked = localStorage.getItem('manual-check-' + i) === '1'; } catch (e) {}
+    c.onchange = () => { try { localStorage.setItem('manual-check-' + i, c.checked ? '1' : '0'); } catch (e) {} };
+  });
+</script>
+</body>
+</html>

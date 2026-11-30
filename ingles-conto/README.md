@@ -5,6 +5,7 @@ Conto curto com votação ao vivo por QR code — Produção e Compreensão Oral
 - **Turma (QR code):** https://gilmariosantos.github.io/facul/ingles-conto/
 - **Apresentador:** https://gilmariosantos.github.io/facul/ingles-conto/presenter.html
 - **Editor de slides:** https://gilmariosantos.github.io/facul/ingles-conto/editor.html
+- **Manual rápido (para o dia):** https://gilmariosantos.github.io/facul/ingles-conto/manual.html
 - **Roteiro falado:** [ROTEIRO-EN.md](ROTEIRO-EN.md)
 
 ## Editor de slides
