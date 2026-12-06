@@ -125,7 +125,11 @@ svg{width:20px;height:20px;fill:currentColor;flex:none}
 <aside class="drawer" id="takes">
   <h2>Vídeos gravados <button class="x" data-close>Fechar</button></h2>
   <div id="takeList"><p class="empty">Nenhum vídeo ainda. Clique no botão vermelho para gravar.</p></div>
-  <p class="note">Os vídeos ficam só neste navegador até você baixar. Recarregar a página apaga os que não foram baixados.</p>
+  <h2 style="margin-top:22px;font-size:16px">Salvar numa pasta do computador</h2>
+  <p class="note" id="dirInfo"></p>
+  <div class="row" style="justify-content:flex-start;flex-wrap:wrap"><button id="dirBtn">Escolher pasta</button><button id="dirOff">Parar de salvar na pasta</button></div>
+  <p class="note">Os vídeos ficam guardados neste navegador mesmo depois de fechar a página, até você clicar em Excluir. Limpar os dados do navegador apaga tudo, então baixe ou salve na pasta o vídeo final.</p>
+  <p class="note" id="quota"></p>
 </aside>
 
 <aside class="drawer" id="settings">
@@ -324,24 +328,67 @@ function stopRec(){if(!rec)return;if(!recPaused)recMs+=Date.now()-recStart;recSt
 function togglePause(){if(!rec||rec.state==='inactive')return;
   if(rec.state==='recording'){rec.pause();recMs+=Date.now()-recStart;recPaused=true;setPlay(false);$('#pause').classList.add('on');$('#dot').classList.add('paused');$('#dotTxt').textContent='PAUSADO '+fmt(recMs)}
   else{rec.resume();recStart=Date.now();recPaused=false;$('#pause').classList.remove('on');$('#dot').classList.remove('paused');if(S.autoRoll&&!voiceOn)setPlay(true)}}
-function saveTake(){
+// ---- permanent storage: IndexedDB (+ optional folder on the PC) ----
+const DB={db:null,
+  open(){return this.db?Promise.resolve(this.db):new Promise((ok,no)=>{const r=indexedDB.open('teleprompter-gil',1);
+    r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('takes',{keyPath:'id',autoIncrement:true});d.createObjectStore('kv')};
+    r.onsuccess=()=>{this.db=r.result;ok(this.db)};r.onerror=()=>no(r.error)})},
+  async run(store,mode,fn){const d=await this.open();return new Promise((ok,no)=>{const tx=d.transaction(store,mode);const req=fn(tx.objectStore(store));
+    tx.oncomplete=()=>ok(req&&req.result);tx.onerror=()=>no(tx.error);tx.onabort=()=>no(tx.error)})},
+  all(){return this.run('takes','readonly',s=>s.getAll())},
+  add(v){return this.run('takes','readwrite',s=>s.add(v))},
+  put(v){return this.run('takes','readwrite',s=>s.put(v))},
+  del(id){return this.run('takes','readwrite',s=>s.delete(id))},
+  kvGet(k){return this.run('kv','readonly',s=>s.get(k))},
+  kvSet(k,v){return this.run('kv','readwrite',s=>v===null?s.delete(k):s.put(v,k))}};
+let dir=null;const canDir=!!window.showDirectoryPicker;
+async function dirReady(ask){if(!dir)return false;const o={mode:'readwrite'};
+  if(await dir.queryPermission(o)==='granted')return true;if(ask&&await dir.requestPermission(o)==='granted')return true;return false}
+async function writeToDir(t,ask){
+  if(!(await dirReady(ask)))return false;
+  try{const fh=await dir.getFileHandle(t.name,{create:true});const w=await fh.createWritable();await w.write(t.blob);await w.close();
+    t.inDir=true;await DB.put(stripUrl(t));return true}catch(e){return false}}
+const stripUrl=t=>{const{url,...rest}=t;return rest};
+
+async function saveTake(){
   const type=rec.mimeType||'video/webm',ext=type.includes('mp4')?'mp4':'webm';
-  const blob=new Blob(chunks,{type});const n=takes.length+1;
-  takes.unshift({url:URL.createObjectURL(blob),name:`Video-Ingles-Gil-${String(n).padStart(2,'0')}.${ext}`,dur:recMs,size:blob.size,n});
+  const blob=new Blob(chunks,{type});const n=(takes.reduce((m,t)=>Math.max(m,t.n),0))+1;
+  const d=new Date(),stamp=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}_${String(d.getHours()).padStart(2,'0')}h${String(d.getMinutes()).padStart(2,'0')}`;
+  const t={name:`Video-Ingles-Gil-${String(n).padStart(2,'0')}_${stamp}.${ext}`,dur:recMs,size:blob.size,n,type,created:Date.now(),blob,inDir:false,saved:false};
+  t.url=URL.createObjectURL(blob);takes.unshift(t);
   rec=null;renderTakes();$('#takes').classList.add('open');$('#settings').classList.remove('open');
+  try{t.id=await DB.add(stripUrl(t));t.saved=true;if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){t.saved=false}
+  await writeToDir(t,false);renderTakes();
 }
-function renderTakes(){
+async function loadTakes(){
+  try{const all=await DB.all();takes=all.sort((a,b)=>b.created-a.created).map(t=>({...t,saved:true,url:URL.createObjectURL(t.blob)}))}catch(e){takes=[]}
+  try{dir=await DB.kvGet('dir')||null}catch(e){dir=null}
+  renderTakes();
+}
+const when=ms=>new Date(ms).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+async function renderTakes(){
   $('#nTakes').textContent=takes.length;
   $('#takeList').innerHTML=takes.length?takes.map((t,i)=>`<div class="take"><video src="${t.url}" controls preload="metadata"></video>
-    <div class="row"><span><b>Vídeo ${t.n}</b> · ${fmt(t.dur)} · ${(t.size/1048576).toFixed(1)} MB</span>
-    <span class="row"><a href="${t.url}" download="${t.name}">Baixar</a><button data-del="${i}">Apagar</button></span></div></div>`).join('')
+    <div class="row"><span><b>Vídeo ${t.n}</b> · ${fmt(t.dur)} · ${(t.size/1048576).toFixed(1)} MB<br><small class="note">${when(t.created)} · ${t.saved?'salvo neste navegador':'não foi salvo (só até fechar)'}${t.inDir?' · salvo na pasta':''}</small></span></div>
+    <div class="row" style="justify-content:flex-start;margin-top:8px;flex-wrap:wrap"><a href="${t.url}" download="${esc(t.name)}">Baixar</a>
+    ${dir&&!t.inDir?`<button data-dir="${i}">Salvar na pasta</button>`:''}<button data-del="${i}">Excluir</button></div></div>`).join('')
     :'<p class="empty">Nenhum vídeo ainda. Clique no botão vermelho para gravar.</p>';
+  $('#dirInfo').textContent=dir?`Pasta escolhida: ${dir.name}. Cada vídeo novo também é salvo nela.`:(canDir?'Nenhuma pasta escolhida.':'Seu navegador não permite salvar direto numa pasta. Use o Chrome ou o Edge.');
+  $('#dirBtn').style.display=canDir?'':'none';$('#dirOff').style.display=dir?'':'none';
+  try{const e=await navigator.storage.estimate();$('#quota').textContent=`Espaço usado no navegador: ${(e.usage/1048576).toFixed(0)} MB de ${(e.quota/1073741824).toFixed(0)} GB disponíveis.`}catch(e){}
 }
-$('#takeList').onclick=e=>{const b=e.target.closest('[data-del]');if(!b)return;
-  if(b.dataset.sure){const t=takes.splice(+b.dataset.del,1)[0];URL.revokeObjectURL(t.url);renderTakes()}else{b.dataset.sure=1;b.textContent='Clique de novo para apagar'}};
+$('#takeList').onclick=async e=>{
+  const sv=e.target.closest('[data-dir]');
+  if(sv){const t=takes[+sv.dataset.dir];sv.textContent='Salvando…';if(!(await writeToDir(t,true)))sv.textContent='Não deu: escolha a pasta de novo';else renderTakes();return}
+  const b=e.target.closest('[data-del]');if(!b)return;
+  if(b.dataset.sure){const t=takes.splice(+b.dataset.del,1)[0];if(t.id!=null)try{await DB.del(t.id)}catch(_){}URL.revokeObjectURL(t.url);renderTakes()}
+  else{b.dataset.sure=1;b.textContent='Clique de novo para excluir';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='Excluir'}},4000)}};
+$('#dirBtn').onclick=async()=>{try{dir=await showDirectoryPicker({mode:'readwrite',id:'videos-ingles'});await DB.kvSet('dir',dir);
+  for(const t of takes)if(!t.inDir)await writeToDir(t,true);renderTakes()}catch(e){}};
+$('#dirOff').onclick=async()=>{dir=null;try{await DB.kvSet('dir',null)}catch(e){}renderTakes()};
 $('#rec').onclick=()=>{if(rec&&rec.state!=='inactive')stopRec();else startRec()};
 $('#pause').onclick=togglePause;
-addEventListener('beforeunload',e=>{if(takes.length||rec){e.preventDefault();e.returnValue=''}});
+addEventListener('beforeunload',e=>{if(rec||takes.some(t=>!t.saved)){e.preventDefault();e.returnValue=''}});
 
 // ---- follow voice ----
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let sr=null;
@@ -389,7 +436,7 @@ addEventListener('resize',()=>{if(fp)fp=placeFab(fp.x,fp.y)});
 initFab();
 
 addEventListener('resize',apply);
-render();apply();requestAnimationFrame(frame);
+render();apply();requestAnimationFrame(frame);loadTakes();
 }
 </script>
 </body>
