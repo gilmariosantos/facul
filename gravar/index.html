@@ -41,6 +41,10 @@ svg{width:20px;height:20px;fill:currentColor;flex:none}
   padding:10px;background:var(--pan);border:1px solid var(--line);border-radius:18px;max-width:96vw;transition:opacity .4s}
 #bar.idle{opacity:.12}
 .grp{display:flex;gap:6px;align-items:center}.sep{width:1px;height:30px;background:var(--line)}
+#fab{position:fixed;z-index:3;display:flex;align-items:center;gap:8px;padding:8px 10px 8px 4px;background:var(--pan);border:1px solid var(--line);
+  border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.35);cursor:grab;touch-action:none}
+#fab.dragging{cursor:grabbing;opacity:.9}
+#fab .grip{color:var(--mut);display:flex;padding:0 2px}
 #rec{width:64px;height:64px;border-radius:50%;padding:0;justify-content:center;background:#fff;box-shadow:0 0 0 1px var(--line)}
 #rec i{display:block;width:26px;height:26px;border-radius:50%;background:var(--red);transition:all .2s}
 #rec.live i{border-radius:6px;width:22px;height:22px}
@@ -103,16 +107,19 @@ svg{width:20px;height:20px;fill:currentColor;flex:none}
     <button id="slow" title="Mais devagar">−</button><span id="spd">5</span><button id="fast" title="Mais rápido">+</button>
   </div>
   <div class="sep"></div>
-  <button id="rec" title="Gravar / parar"><i></i></button>
-  <button id="pause" title="Pausar a gravação (continua no mesmo vídeo)" disabled><svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>
-  <div id="clock">00:00<small>meta 2:00</small></div>
-  <div class="sep"></div>
   <div class="grp">
     <button id="voice" title="O texto segue a sua voz"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z"/></svg>Seguir voz</button>
     <button id="takesBtn" title="Vídeos gravados"><svg viewBox="0 0 24 24"><path d="M4 6h12v12H4zm13 4 4-3v10l-4-3z"/></svg><span id="nTakes">0</span></button>
     <button id="themeBtn" class="themeBtn" title="Tema claro / escuro"><svg viewBox="0 0 24 24" class="ico"></svg></button>
     <button id="setBtn" title="Ajustes e roteiro"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7 7 0 0 0-1.7-1L15 3h-4l-.4 2.9a7 7 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7 7 0 0 0 1.7 1L11 21h4l.4-2.9a7 7 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5A3.5 3.5 0 1 1 13 8.5a3.5 3.5 0 0 1 0 7z"/></svg></button>
   </div>
+</div>
+
+<div id="fab" title="Arraste para mudar de lugar">
+  <span class="grip" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 5h2v2H9zm4 0h2v2h-2zM9 11h2v2H9zm4 0h2v2h-2zm-4 6h2v2H9zm4 0h2v2h-2z"/></svg></span>
+  <button id="rec" title="Gravar / parar"><i></i></button>
+  <button id="pause" title="Pausar a gravação (continua no mesmo vídeo)" disabled><svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>
+  <div id="clock">00:00<small>meta 2:00</small></div>
 </div>
 
 <aside class="drawer" id="takes">
@@ -149,7 +156,7 @@ svg{width:20px;height:20px;fill:currentColor;flex:none}
     <div id="err"></div>
     <ul>
       <li><b>Clique no texto</b> para rolar ou parar. <b>Roda do mouse</b> move o texto.</li>
-      <li><b>Botão vermelho</b> grava (com contagem 3-2-1) e clica de novo para parar.</li>
+      <li><b>Botão vermelho</b> grava (com contagem 3-2-1) e clica de novo para parar. Ele é flutuante: arraste para onde quiser (duplo clique na alça volta ao lugar inicial).</li>
       <li><b>Pausar</b> segura a gravação entre as partes: no fim sai um vídeo só.</li>
       <li><b>Seguir voz</b>: o texto anda sozinho conforme você fala.</li>
       <li>Use o Google Chrome e deixe a janela perto da câmera.</li>
@@ -362,6 +369,24 @@ $('#voice').onclick=()=>{
 function alertBox(msg){const d=$('#dotTxt').parentNode;const b=document.createElement('div');b.textContent=msg;
   b.style.cssText='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#1d2229;padding:18px 22px;border-radius:14px;max-width:420px;z-index:9;border:1px solid #444';
   b.onclick=()=>b.remove();document.body.appendChild(b);setTimeout(()=>b.remove(),6000)}
+
+// ---- floating record button: drag anywhere ----
+const fab=$('#fab');
+function placeFab(x,y){const w=fab.offsetWidth,h=fab.offsetHeight;
+  x=Math.max(6,Math.min(x,innerWidth-w-6));y=Math.max(6,Math.min(y,innerHeight-h-6));
+  fab.style.left=x+'px';fab.style.top=y+'px';return{x,y}}
+let fp=store.get('fab',null);
+function initFab(){const p=fp||{x:innerWidth-fab.offsetWidth-24,y:innerHeight-fab.offsetHeight-130};fp=placeFab(p.x,p.y)}
+let fd=null,fdMoved=false;
+fab.addEventListener('pointerdown',e=>{fd={x:e.clientX,y:e.clientY,l:fab.offsetLeft,t:fab.offsetTop};fdMoved=false});
+fab.addEventListener('pointermove',e=>{if(!fd)return;const dx=e.clientX-fd.x,dy=e.clientY-fd.y;
+  if(!fdMoved&&Math.hypot(dx,dy)>6){fdMoved=true;fab.classList.add('dragging');try{fab.setPointerCapture(e.pointerId)}catch(_){}}
+  if(fdMoved)fp=placeFab(fd.l+dx,fd.t+dy)});
+fab.addEventListener('pointerup',()=>{if(fdMoved){store.set('fab',fp)}fab.classList.remove('dragging');fd=null});
+fab.addEventListener('click',e=>{if(fdMoved){e.stopPropagation();e.preventDefault();fdMoved=false}},true);
+fab.addEventListener('dblclick',e=>{if(e.target.closest('button'))return;fp=null;store.set('fab',null);initFab()});
+addEventListener('resize',()=>{if(fp)fp=placeFab(fp.x,fp.y)});
+initFab();
 
 addEventListener('resize',apply);
 render();apply();requestAnimationFrame(frame);
