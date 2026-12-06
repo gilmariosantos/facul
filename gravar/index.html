@@ -173,31 +173,31 @@ svg{width:20px;height:20px;fill:currentColor;flex:none}
 const $=s=>document.querySelector(s);
 const DEFAULT=`# Parte 1 — Introduction
 Hello, everyone! My name is Gilmário Batista, but my friends call me Gil. I'm 34 years old and I live in Porto Nacional, in Tocantins, Brazil.
-I'm a student of Letras — Portuguese and English — at the Federal University of Tocantins, on the Porto Nacional campus. I also work in technology. I have a small company called GTech, and we make software for businesses.
+I study Letras — Portuguese and English — at the Federal University of Tocantins. I also work in technology. I have a small software company called GTech.
 
 # Parte 2 — Why I want to learn English
-Why do I want to learn English? There are a lot of reasons.
-First, English is everywhere in my job. When I was working as an IT analyst, I read manuals, documentation and error messages in English every day.
-Second, I want to be a teacher. I want to help my future students to speak English with confidence.
-And finally, English opens doors. With English, I can travel, meet people from other countries and watch films without subtitles.
+Why do I want to learn English? First, English is everywhere in my job. When I was working as an IT analyst, I read manuals and error messages in English every day.
+Second, I want to be a teacher and help my future students speak English with confidence.
+And English opens doors: I can travel and meet people from other countries.
 
 # Parte 3 — My best strategies
-Now I'd like to talk about the strategies that helped me the most.
-When I started, I didn't understand much. So I changed a few things in my life. I changed the language on my phone and my computer to English. I watched series with English subtitles. I listened to podcasts and music while I was driving to work.
-I also try to read a little every day — news, books, anything. And I practise speaking. Sometimes I talk to myself in the car! It sounds funny, but it really works.
+Now, my best strategies. When I started, I didn't understand much. So I changed the language on my phone and computer to English. I watched series with English subtitles, and I listened to podcasts while I was driving.
+I also practise speaking. Sometimes I talk to myself in the car! It sounds funny, but it works.
 
 # Parte 4 — Tips for future students and friends
-Here are some tips for my future students, and for my friends who are learning English too.
+Here are some tips for my future students and friends.
 One: practise a little every day. Fifteen minutes a day is better than three hours on Sunday.
-Two: don't be afraid of making mistakes. Mistakes are part of learning.
-Three: learn new words in sentences, not alone.
-Four: use English in your real life — on your phone, in your games, in your hobbies.
-And five: be patient. Nobody learns a language in a week.
+Two: don't be afraid of making mistakes. They are part of learning.
+Three: use English in your real life — on your phone, in your games, in your hobbies.
+And four: be patient. Nobody learns a language in a week.
 
 # Parte 5 — Closing
-So, that's me! Thank you very much for watching. Keep practising, and see you next time. Bye!`;
+So, that's me! Thank you very much for watching. Bye!`;
 
 const store={get(k,d){try{const v=localStorage.getItem('tp_'+k);return v===null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('tp_'+k,JSON.stringify(v))}catch(e){}}};
+const djb2=t=>{let h=5381;for(let i=0;i<t.length;i++)h=(Math.imul(h,33)^t.charCodeAt(i))>>>0;return h};
+// roteiro mudou (versão 2, mais curta): troca o antigo salvo, se ele não foi editado
+if(store.get('defVer',1)<2){const old=store.get('script',null);if(old===null||djb2(old)===3676313930)store.set('script',DEFAULT);store.set('defVer',2)}
 const S={fs:store.get('fs',44),tw:store.get('tw',900),ph:store.get('ph',44),sp:store.get('sp',5),mirror:store.get('mirror',false),
   cd:store.get('cd',true),autoRoll:store.get('autoRoll',true),q:store.get('q','720'),cam:store.get('cam',''),mic:store.get('mic',''),script:store.get('script',DEFAULT)};
 
