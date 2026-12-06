@@ -29,13 +29,13 @@ svg{width:20px;height:20px;fill:currentColor;flex:none}
 #text{position:absolute;left:50%;width:min(var(--tw),92vw);transform:translateX(-50%);font-family:"Atkinson Hyperlegible",Inter,sans-serif;
   font-size:var(--fs);line-height:var(--lh);font-weight:700;color:var(--ptx);will-change:transform;padding-bottom:60vh}
 #text.mirror{transform:translateX(-50%) scaleX(-1)}
-#text h3{font:600 15px/1 Inter,sans-serif;color:var(--part);margin:28px 0 8px;letter-spacing:.02em}
-#text p{margin:0 0 .55em}
+#text h3{font:600 15px/1 Inter,sans-serif;color:var(--part);margin:20px 0 6px;letter-spacing:.02em}
+#text p{margin:0 0 .55em}#text h3:first-child{margin-top:0}
 #text .w{transition:color .2s}#text .w.said{color:var(--psaid)}
-#guide{position:absolute;left:0;right:0;height:2px;pointer-events:none;background:linear-gradient(90deg,transparent,var(--acc) 15%,var(--acc) 85%,transparent);opacity:.7}
+#guide{position:absolute;left:0;right:0;height:0;pointer-events:none;opacity:.9}
 #guide::before,#guide::after{content:"";position:absolute;top:-7px;border:8px solid transparent}
 #guide::before{left:4%;border-left-color:var(--acc)}#guide::after{right:4%;border-right-color:var(--acc)}
-#hint{position:absolute;right:14px;top:10px;font-size:12px;color:var(--mut);pointer-events:none}
+#hint{position:absolute;right:14px;bottom:8px;font-size:12px;color:var(--mut);pointer-events:none}
 
 #bar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;
   padding:10px;background:var(--pan);border:1px solid var(--line);border-radius:18px;max-width:96vw;transition:opacity .4s}
@@ -181,6 +181,7 @@ svg{width:20px;height:20px;fill:currentColor;flex:none}
   <label>Tamanho da letra: <b id="fsV"></b></label><input type="range" id="fs" min="24" max="90" step="2">
   <label>Largura do texto: <b id="twV"></b></label><input type="range" id="tw" min="500" max="1600" step="20">
   <label>Altura da área do texto: <b id="phV"></b></label><input type="range" id="ph" min="25" max="70" step="1">
+  <label>Posição da linha de leitura: <b id="lyV"></b></label><input type="range" id="ly" min="0" max="40" step="1">
   <label>Velocidade da rolagem: <b id="spV"></b></label><input type="range" id="sp" min="1" max="15" step="1">
   <label class="row"><input type="checkbox" id="gridOn"> Mostrar grade de enquadramento</label>
   <label class="row"><input type="checkbox" id="mirror"> Espelhar o texto (para teleprompter com vidro)</label>
@@ -241,7 +242,7 @@ const djb2=t=>{let h=5381;for(let i=0;i<t.length;i++)h=(Math.imul(h,33)^t.charCo
 // roteiro mudou (versão 2, mais curta): troca o antigo salvo, se ele não foi editado
 if(store.get('defVer',1)<2){const old=store.get('script',null);if(old===null||djb2(old)===3676313930)store.set('script',DEFAULT);store.set('defVer',2)}
 const S={fs:store.get('fs',44),tw:store.get('tw',900),ph:store.get('ph',44),sp:store.get('sp',5),mirror:store.get('mirror',false),
-  cd:store.get('cd',true),grid:store.get('grid',false),autoRoll:store.get('autoRoll',true),q:store.get('q','720'),cam:store.get('cam',''),mic:store.get('mic',''),script:store.get('script',DEFAULT)};
+  cd:store.get('cd',true),grid:store.get('grid',false),ly:store.get('ly',0),autoRoll:store.get('autoRoll',true),q:store.get('q','720'),cam:store.get('cam',''),mic:store.get('mic',''),script:store.get('script',DEFAULT)};
 
 const MOON='<path d="M20 15.3A8.5 8.5 0 0 1 8.7 4a8.5 8.5 0 1 0 11.3 11.3z"/>',SUN='<path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0-5 1 3h-2zm0 20-1-3h2zM2 12l3-1v2zm20 0-3 1v-2zM4.9 4.9l2.8 1.4-1.4 1.4zm14.2 14.2-2.8-1.4 1.4-1.4zM4.9 19.1l1.4-2.8 1.4 1.4zM19.1 4.9l-1.4 2.8-1.4-1.4z"/>';
 let theme=store.get('theme',matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');
@@ -267,14 +268,14 @@ function render(){
   $('#parts').innerHTML=parts.map((p,i)=>`<button class="chip" data-go="${i}" title="${esc(p)}">${i+1}</button>`).join('');
   pos=0;target=null;markSaid();
 }
-function lineY(){return prompter.clientHeight*0.32}
+function lineY(){return 6+prompter.clientHeight*S.ly/100}
 function maxPos(){return Math.max(0,text.scrollHeight-prompter.clientHeight*0.4)}
 function apply(){
   const r=document.documentElement.style;
   r.setProperty('--fs',S.fs+'px');r.setProperty('--tw',S.tw+'px');r.setProperty('--ph',S.ph+'vh');
   text.classList.toggle('mirror',S.mirror);$('#grid').classList.toggle('show',S.grid);$('#gridBtn').classList.toggle('on',S.grid);$('#gridOn').checked=S.grid;
   $('#fsV').textContent=S.fs+' px';$('#twV').textContent=S.tw+' px';$('#phV').textContent=S.ph+'% da tela';$('#spV').textContent=S.sp;$('#spd').textContent=S.sp;
-  guide.style.top=lineY()+'px';
+  guide.style.top=(lineY()+S.fs*0.75)+'px';$('#lyV').textContent=S.ly?S.ly+'% abaixo do topo':'no topo da tela';
 }
 function markSaid(){wordEls.forEach((el,i)=>el.classList.toggle('said',i<cur))}
 function wordAt(p){ // word nearest to reading line for position p
@@ -319,7 +320,7 @@ $('#takesBtn').onclick=()=>{$('#settings').classList.remove('open');$('#takes').
 
 // ---- settings ----
 function bindRange(id,key,after){const el=$('#'+id);el.value=S[key];el.oninput=()=>{S[key]=+el.value;store.set(key,S[key]);apply();after&&after()}}
-bindRange('fs','fs');bindRange('tw','tw');bindRange('ph','ph');bindRange('sp','sp');
+bindRange('fs','fs');bindRange('ly','ly');bindRange('tw','tw');bindRange('ph','ph');bindRange('sp','sp');
 [['mirror','mirror'],['cd','cd'],['autoRoll','autoRoll'],['gridOn','grid']].forEach(([id,k])=>{const el=$('#'+id);el.checked=S[k];el.onchange=()=>{S[k]=el.checked;store.set(k,S[k]);apply()}});
 $('#script').value=S.script;
 $('#apply').onclick=()=>{S.script=$('#script').value;store.set('script',S.script);render()};
