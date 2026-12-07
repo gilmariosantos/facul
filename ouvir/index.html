@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ouvir e entender o roteiro</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* Tradutor falado do roteiro: frase em inglês, tradução, ouvir, repetir e gravar a própria voz */
+:root{--bg:#0f1216;--card:#171b21;--ink:#f1f4f7;--mut:#98a2ad;--line:#2a3039;--acc:#ffd60a;--btn:#222831;--btnh:#2d3540;--hi:#ffd60a;--hiink:#111;--pt:#9fd3ff;--red:#ff453a}
+:root[data-theme=light]{--bg:#f2f4f7;--card:#fff;--ink:#14181d;--mut:#5b6570;--line:#dde2e8;--acc:#d49b00;--btn:#eceff3;--btnh:#dfe4ea;--hi:#ffe066;--hiink:#111;--pt:#1f5f99;--red:#d92d20}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:var(--btn);border-radius:10px;padding:0 14px;height:44px;display:inline-flex;align-items:center;gap:8px}
+button:hover{background:var(--btnh)}button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.on{background:var(--acc);color:#111}
+svg{width:20px;height:20px;fill:currentColor;flex:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:12px max(4vw,14px)}
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
+h1{font-size:22px;line-height:1.1;margin:0}
+h1 small{display:block;font:400 13px/1.4 Inter;color:var(--mut);margin-top:3px}
+.ctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.ctl label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mut)}
+.ctl select{background:var(--card);border:1px solid var(--line);border-radius:10px;height:44px;padding:0 10px;max-width:260px;font-size:15px}
+.ctl input[type=range]{accent-color:var(--acc);width:120px}
+.ctl input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}
+#rateV{font-variant-numeric:tabular-nums;color:var(--ink);min-width:40px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{height:36px;border-radius:999px;font-size:13px;padding:0 12px}
+
+main{max-width:980px;margin:0 auto;padding:18px max(4vw,14px) 80px}
+.part{font:700 13px/1 Inter;color:var(--acc);margin:26px 0 10px;letter-spacing:.02em}
+.s{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;transition:border-color .2s}
+.s.cur{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.n{font:700 13px/34px Inter;color:var(--mut);text-align:center;background:var(--btn);border-radius:50%;height:34px}
+.en{font:700 21px/1.45 "Atkinson Hyperlegible",Inter,sans-serif}
+.en .w{cursor:pointer;border-radius:4px;padding:0 1px}
+.en .w:hover{background:var(--btnh)}
+.en .w.hi{background:var(--hi);color:var(--hiink)}
+.pt{color:var(--pt);margin-top:4px;font-size:16px}
+body.nopt .pt{display:none}
+.acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:320px}
+.acts button{height:40px;padding:0 10px;font-size:14px}
+.acts .rec.live{background:var(--red);color:#fff}
+.mine{display:none;margin-top:8px;font-size:13px;color:var(--mut);align-items:center;gap:8px}
+.mine.show{display:flex}
+#tip{position:fixed;z-index:5;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.3);font-size:15px;display:none;max-width:280px}
+#tip b{font-family:"Atkinson Hyperlegible",Inter;font-size:18px}
+#tip span{display:block;color:var(--pt)}
+#tip i{display:block;color:var(--mut);font-size:13px;font-style:normal;margin-top:2px}
+#status{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-size:14px;display:none;z-index:4;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.note{font-size:13px;color:var(--mut)}
+a{color:var(--acc)}
+@media(max-width:700px){header{position:static}.s{grid-template-columns:28px minmax(0,1fr)}.acts{grid-column:1/-1;justify-content:flex-start;max-width:none}.en{font-size:19px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>Ouvir e entender o roteiro<small>Toque numa frase para ouvir. Toque numa palavra para ver o que ela quer dizer e como se pronuncia.</small></h1>
+    <div class="chips" id="parts"></div>
+  </div>
+  <div class="ctl">
+    <button id="all" class="on"><svg viewBox="0 0 24 24" id="allIco"><path d="M8 5v14l11-7z"/></svg><span id="allTxt">Ouvir tudo</span></button>
+    <button id="repeat" title="Toca a frase e espera você repetir"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z"/></svg>Repetir comigo</button>
+    <label>Velocidade <input type="range" id="rate" min="0.5" max="1.2" step="0.05" value="0.85"><b id="rateV"></b></label>
+    <label>Voz <select id="voice"></select></label>
+    <label><input type="checkbox" id="showPt" checked> Tradução</label>
+    <label><input type="checkbox" id="sayPt"> Ouvir em português depois</label>
+    <button id="theme" title="Tema claro / escuro"><svg viewBox="0 0 24 24" id="themeIco"></svg></button>
+  </div>
+</header>
+
+<main id="list"></main>
+<p class="note" style="text-align:center;padding:0 16px 40px">As vozes são as do seu computador. No Chrome, as vozes "Google US English" soam mais naturais. <a href="../gravar/">Voltar ao teleprompter</a></p>
+
+<div id="tip"></div>
+<div id="status"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const DATA=[
+ ['Parte 1 — Introduction',[
+  ['Hello, everyone!','Olá a todos!'],
+  ['My name is Gilmário Batista, but my friends call me Gil.','Meu nome é Gilmário Batista, mas meus amigos me chamam de Gil.'],
+  ["I'm 34 years old and I live in Porto Nacional, in Tocantins, Brazil.",'Tenho 34 anos e moro em Porto Nacional, no Tocantins, Brasil.'],
+  ['I study Letras — Portuguese and English — at the Federal University of Tocantins.','Estudo Letras — Português e Inglês — na Universidade Federal do Tocantins.'],
+  ['I also have a small software company called GTech.','Também tenho uma pequena empresa de software chamada GTech.']]],
+ ['Parte 2 — Why I want to learn English',[
+  ['Why do I want to learn English?','Por que eu quero aprender inglês?'],
+  ['First, English is everywhere in my job.','Primeiro, o inglês está em todo lugar no meu trabalho.'],
+  ['When I was working in IT, I read manuals in English every day.','Quando eu trabalhava com TI, lia manuais em inglês todos os dias.'],
+  ['Second, I want to be a teacher and help my future students speak English with confidence.','Segundo, quero ser professor e ajudar meus futuros alunos a falar inglês com confiança.'],
+  ['And English opens doors to travel and new friends.','E o inglês abre portas para viajar e fazer novos amigos.']]],
+ ['Parte 3 — My best strategies',[
+  ['Now, my best strategies.','Agora, minhas melhores estratégias.'],
+  ["When I started, I didn't understand much.",'Quando comecei, eu não entendia muita coisa.'],
+  ['So I changed the language on my phone and computer to English.','Então mudei o idioma do celular e do computador para inglês.'],
+  ['I watched series with English subtitles, and I listened to podcasts while I was driving.','Assisti a séries com legenda em inglês e ouvia podcasts enquanto dirigia.'],
+  ['I also practise speaking.','Também pratico a fala.'],
+  ['Sometimes I talk to myself in the car!','Às vezes falo sozinho no carro!'],
+  ['It sounds funny, but it works.','Parece engraçado, mas funciona.']]],
+ ['Parte 4 — Tips for future students and friends',[
+  ['Here are some tips for my future students and friends.','Aqui vão algumas dicas para meus futuros alunos e amigos.'],
+  ['One: practise a little every day.','Um: pratique um pouco todo dia.'],
+  ['Fifteen minutes a day is better than three hours on Sunday.','Quinze minutos por dia é melhor do que três horas no domingo.'],
+  ["Two: don't be afraid of making mistakes.",'Dois: não tenha medo de errar.'],
+  ['They are part of learning.','Eles fazem parte do aprendizado.'],
+  ['And three: be patient.','E três: tenha paciência.'],
+  ['Nobody learns a language in a week.','Ninguém aprende um idioma em uma semana.']]],
+ ['Parte 5 — Closing',[
+  ["So, that's me!",'Então, esse sou eu!'],
+  ['Thank you very much for watching.','Muito obrigado por assistir.'],
+  ['Bye!','Tchau!']]]];
+
+// glossário: palavra -> [tradução, dica de pronúncia]
+const G={hello:['olá','re-LÔU'],everyone:['todos, todo mundo','ÉV-ri-uan'],name:['nome','nêim'],friends:['amigos','frénds'],call:['chamam','cól'],
+ years:['anos','iârs'],old:['de idade (velho)','ôuld'],live:['moro, vivo','lív'],study:['estudo','STÂ-di'],federal:['federal','FÉ-dã-ral'],university:['universidade','iu-ni-VÂR-si-ti'],
+ also:['também','ÓL-sou'],small:['pequena','smól'],software:['software, programas','SÓFT-uér'],company:['empresa','CÂM-pa-ni'],called:['chamada','cóld'],
+ why:['por que','uái'],want:['quero','uónt'],learn:['aprender','lârn'],first:['primeiro','fârst'],everywhere:['em todo lugar','ÉV-ri-uér'],job:['trabalho, emprego','djób'],
+ working:['trabalhando','UÂR-kin'],read:['li, lia (passado de read)','réd — no passado soa "réd"'],manuals:['manuais','MÉ-niu-als'],every:['todo, cada','ÉV-ri'],day:['dia','dêi'],
+ second:['segundo','SÉ-kand'],teacher:['professor(a)','TÍ-tcher'],help:['ajudar','rélp'],future:['futuro(s)','FIÚ-tcher'],students:['alunos','STÚ-dents'],speak:['falar','spík'],
+ confidence:['confiança','CÓN-fi-dens'],opens:['abre','ÔU-pens'],doors:['portas','dórs'],travel:['viajar','TRÉ-vel'],new:['novos','niú'],now:['agora','náu'],best:['melhores','bést'],
+ strategies:['estratégias','STRÉ-ta-djis'],started:['comecei','STÁR-tid'],"didn't":['não (no passado)','DÍ-dent'],understand:['entender','ân-der-STÉND'],much:['muito','mâtch'],
+ so:['então','sôu'],changed:['mudei','tchêindjd'],language:['idioma, língua','LÉN-guidj'],phone:['celular, telefone','fôun'],computer:['computador','kam-PIÚ-ter'],
+ watched:['assisti','uótcht'],series:['séries','SÍ-ris'],subtitles:['legendas','SÂB-tai-tous'],listened:['ouvi, ouvia','LÍ-send'],podcasts:['podcasts','PÓD-kests'],
+ while:['enquanto','uáil'],driving:['dirigindo','DRÁI-vin'],practise:['praticar, pratico','PRÉK-tis'],speaking:['falar, a fala','SPÍ-kin'],sometimes:['às vezes','SÂM-taims'],
+ talk:['falo, converso','tók (o "l" não soa)'],myself:['eu mesmo, sozinho','mai-SÉLF'],car:['carro','cár'],sounds:['parece, soa','sáunds'],funny:['engraçado','FÂ-ni'],works:['funciona','uârks'],
+ here:['aqui','rír'],tips:['dicas','tips'],one:['um','uân'],little:['pouco','LÍ-rou'],fifteen:['quinze','fif-TÍN'],minutes:['minutos','MÍ-nits'],better:['melhor','BÉ-rer'],
+ than:['do que','dén (língua entre os dentes)'],three:['três','thrí (língua entre os dentes)'],hours:['horas','áurs (o "h" não soa)'],sunday:['domingo','SÂN-dei'],two:['dois','tchú'],
+ "don't":['não (ordem)','dôunt'],afraid:['com medo','a-FRÊID'],making:['cometer, fazer','MÊI-kin'],mistakes:['erros','mis-TÊIKS'],part:['parte','párt'],learning:['aprendizado','LÂR-nin'],
+ patient:['paciente','PÊI-shent'],nobody:['ninguém','NÔU-ba-di'],learns:['aprende','lârns'],week:['semana','uík'],"that's":['isso é, esse é','déts'],thank:['obrigado','thénk (língua entre os dentes)'],
+ very:['muito','VÉ-ri'],watching:['assistir, assistindo','UÓ-tchin'],bye:['tchau','bái'],english:['inglês','ÍN-glish'],portuguese:['português','pór-tchu-GUÍZ'],brazil:['Brasil','bra-ZÍL']};
+
+const store={get(k,d){try{const v=localStorage.getItem('ov_'+k);return v===null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('ov_'+k,JSON.stringify(v))}catch(e){}}};
+const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const key=w=>w.toLowerCase().replace(/[^a-z']/g,'').replace(/^'|'$/g,'');
+
+// ---- theme (shares the teleprompter's choice) ----
+let theme;try{theme=JSON.parse(localStorage.getItem('tp_theme'))}catch(e){}if(!theme)theme=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';
+const MOON='<path d="M20 15.3A8.5 8.5 0 0 1 8.7 4a8.5 8.5 0 1 0 11.3 11.3z"/>',SUN='<path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0-5 1 3h-2zm0 20-1-3h2zM2 12l3-1v2zm20 0-3 1v-2z"/>';
+function setTheme(t){theme=t;document.documentElement.dataset.theme=t;$('#themeIco').innerHTML=t==='light'?MOON:SUN;try{localStorage.setItem('tp_theme',JSON.stringify(t))}catch(e){}}
+setTheme(theme);$('#theme').onclick=()=>setTheme(theme==='light'?'dark':'light');
+
+// ---- render ----
+const S=[];let html='',idx=0;
+DATA.forEach(([part,sents],pi)=>{
+  html+=`<div class="part" id="p${pi}">${esc(part)}</div>`;
+  sents.forEach(([en,pt])=>{
+    const i=idx++;S.push({en,pt});
+    let off=0;const words=en.split(/(\s+)/).map(tok=>{const start=off;off+=tok.length;if(/^\s+$/.test(tok))return tok;
+      return `<span class="w" data-s="${i}" data-c="${start}">${esc(tok)}</span>`}).join('');
+    html+=`<div class="s" id="s${i}" data-i="${i}"><div class="n">${i+1}</div>
+      <div><div class="en">${words}</div><div class="pt">${esc(pt)}</div>
+      <div class="mine" id="m${i}"><span>Sua voz:</span><audio controls></audio></div></div>
+      <div class="acts">
+        <button data-act="play" title="Ouvir em inglês"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>Ouvir</button>
+        <button data-act="slow" title="Ouvir bem devagar">Devagar</button>
+        <button data-act="pt" title="Ouvir a tradução">PT</button>
+        <button data-act="rec" class="rec" title="Gravar a sua voz e comparar"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z"/></svg>Eu</button>
+      </div></div>`;
+  });
+});
+$('#list').innerHTML=html;
+$('#parts').innerHTML=DATA.map((p,i)=>`<button class="chip" data-p="${i}">Parte ${i+1}</button>`).join('');
+$('#parts').onclick=e=>{const b=e.target.closest('[data-p]');if(b)document.getElementById('p'+b.dataset.p).scrollIntoView({behavior:'smooth',block:'start'})};
+
+// ---- voices ----
+const synth=window.speechSynthesis;let voices=[];
+function loadVoices(){if(!synth)return;voices=synth.getVoices();const en=voices.filter(v=>/^en/i.test(v.lang));
+  const pref=store.get('voice','');const rank=v=>(/Google US English/.test(v.name)?0:/en-US/i.test(v.lang)?1:/en-GB/i.test(v.lang)?2:3);
+  en.sort((a,b)=>rank(a)-rank(b));
+  $('#voice').innerHTML=en.map(v=>`<option value="${esc(v.name)}">${esc(v.name)} (${esc(v.lang)})</option>`).join('')||'<option>Sem vozes em inglês</option>';
+  if(pref&&en.some(v=>v.name===pref))$('#voice').value=pref}
+if(synth){loadVoices();synth.onvoiceschanged=loadVoices}
+$('#voice').onchange=()=>store.set('voice',$('#voice').value);
+const rateEl=$('#rate');rateEl.value=store.get('rate',0.85);
+const showRate=()=>$('#rateV').textContent=(+rateEl.value).toFixed(2).replace(/0$/,'')+'x';showRate();
+rateEl.oninput=()=>{store.set('rate',+rateEl.value);showRate()};
+$('#showPt').checked=store.get('showPt',true);document.body.classList.toggle('nopt',!$('#showPt').checked);
+$('#showPt').onchange=()=>{store.set('showPt',$('#showPt').checked);document.body.classList.toggle('nopt',!$('#showPt').checked)};
+$('#sayPt').checked=store.get('sayPt',false);$('#sayPt').onchange=()=>store.set('sayPt',$('#sayPt').checked);
+
+function status(t){const s=$('#status');s.textContent=t;s.style.display=t?'block':'none'}
+function clearHi(){document.querySelectorAll('.w.hi').forEach(w=>w.classList.remove('hi'))}
+function speak(text,{lang='en',rate,si=null}={}){
+  return new Promise(ok=>{
+    if(!synth){status('Este navegador não tem voz. Use o Chrome ou o Edge.');return ok()}
+    const u=new SpeechSynthesisUtterance(text);
+    if(lang==='en'){const v=voices.find(v=>v.name===$('#voice').value);if(v){u.voice=v;u.lang=v.lang}else u.lang='en-US';u.rate=rate||+rateEl.value}
+    else{const v=voices.find(v=>/^pt-BR/i.test(v.lang))||voices.find(v=>/^pt/i.test(v.lang));if(v)u.voice=v;u.lang='pt-BR';u.rate=1}
+    if(si!==null){const ws=[...document.querySelectorAll(`.w[data-s="${si}"]`)];
+      u.onboundary=e=>{if(e.name&&e.name!=='word')return;clearHi();let cur=null;for(const w of ws){if(+w.dataset.c<=e.charIndex)cur=w}cur&&cur.classList.add('hi')}}
+    u.onend=u.onerror=()=>{clearHi();ok()};
+    synth.speak(u);
+  });
+}
+function mark(i){document.querySelectorAll('.s.cur').forEach(x=>x.classList.remove('cur'));const el=document.getElementById('s'+i);if(el){el.classList.add('cur')}}
+async function sayOne(i,opt={}){mark(i);await speak(S[i].en,{...opt,si:i});if($('#sayPt').checked&&!opt.noPt){await speak(S[i].pt,{lang:'pt'})}}
+
+// ---- play all / repeat with me ----
+let run=0;const wait=ms=>new Promise(r=>setTimeout(r,ms));
+function stopAll(){run++;synth&&synth.cancel();clearHi();setAllBtn(false);$('#repeat').classList.remove('on');status('')}
+function setAllBtn(p){$('#allIco').innerHTML=p?'<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>':'<path d="M8 5v14l11-7z"/>';$('#allTxt').textContent=p?'Parar':'Ouvir tudo'}
+function startIdx(){const c=document.querySelector('.s.cur');return c?+c.dataset.i:0}
+$('#all').onclick=async()=>{if($('#allTxt').textContent==='Parar'||$('#repeat').classList.contains('on')){stopAll();return}
+  const my=++run;setAllBtn(true);
+  for(let i=startIdx();i<S.length&&run===my;i++){document.getElementById('s'+i).scrollIntoView({behavior:'smooth',block:'center'});await sayOne(i);await wait(350)}
+  if(run===my){setAllBtn(false);mark(0)}};
+$('#repeat').onclick=async()=>{if($('#repeat').classList.contains('on')){stopAll();return}
+  stopAll();const my=++run;$('#repeat').classList.add('on');
+  for(let i=startIdx();i<S.length&&run===my;i++){
+    document.getElementById('s'+i).scrollIntoView({behavior:'smooth',block:'center'});
+    const t0=performance.now();await sayOne(i,{noPt:true});const dur=performance.now()-t0;if(run!==my)break;
+    status('Sua vez: repita a frase em voz alta');await wait(Math.max(1500,dur*1.4));status('');await wait(250)}
+  if(run===my){$('#repeat').classList.remove('on');status('')}};
+
+// ---- per-sentence buttons, word tips ----
+let recState=null;
+$('#list').onclick=async e=>{
+  if(e.target.closest('.mine'))return;
+  const w=e.target.closest('.w');
+  if(w){showTip(w);stopAll();speak(w.textContent.replace(/[^A-Za-zÀ-ÿ']/g,''),{rate:.8});return}
+  const b=e.target.closest('[data-act]');const card=e.target.closest('.s');if(!card)return;const i=+card.dataset.i;
+  if(!b){stopAll();sayOne(i);return}
+  const a=b.dataset.act;
+  if(a==='play'){stopAll();sayOne(i,{noPt:false})}
+  else if(a==='slow'){stopAll();mark(i);speak(S[i].en,{rate:.6,si:i})}
+  else if(a==='pt'){stopAll();mark(i);speak(S[i].pt,{lang:'pt'})}
+  else if(a==='rec')toggleRec(i,b);
+};
+async function toggleRec(i,b){
+  if(recState&&recState.i===i){recState.r.stop();return}
+  if(recState)recState.r.stop();
+  stopAll();
+  try{
+    const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+    const r=new MediaRecorder(st),parts=[];r.ondataavailable=e=>e.data.size&&parts.push(e.data);
+    r.onstop=()=>{st.getTracks().forEach(t=>t.stop());b.classList.remove('live');recState=null;status('');
+      const box=document.getElementById('m'+i),au=box.querySelector('audio');au.src=URL.createObjectURL(new Blob(parts,{type:r.mimeType}));box.classList.add('show');
+      (async()=>{await speak(S[i].en,{si:i});await wait(300);au.play().catch(()=>{})})()};
+    r.start();recState={i,r};b.classList.add('live');mark(i);status('Gravando sua voz: fale a frase e clique em "Eu" de novo para comparar');
+  }catch(err){status('Não consegui usar o microfone. Permita o acesso no cadeado ao lado do endereço.')}
+}
+function showTip(w){
+  const k=key(w.textContent);const g=G[k];const t=$('#tip');
+  t.innerHTML=`<b>${esc(w.textContent.replace(/[^A-Za-zÀ-ÿ'’-]/g,''))}</b>`+(g?`<span>${esc(g[0])}</span><i>Pronúncia: ${esc(g[1])}</i>`:'<i>Ouça a pronúncia (palavra sem tradução no glossário).</i>');
+  const r=w.getBoundingClientRect();t.style.display='block';
+  const x=Math.min(innerWidth-t.offsetWidth-10,Math.max(10,r.left));const y=r.bottom+8+t.offsetHeight>innerHeight?r.top-t.offsetHeight-8:r.bottom+8;
+  t.style.left=x+'px';t.style.top=y+'px';clearTimeout(showTip.h);showTip.h=setTimeout(()=>t.style.display='none',4500);
+}
+addEventListener('scroll',()=>{$('#tip').style.display='none'},{passive:true});
+addEventListener('keydown',e=>{if(e.code==='Space'&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();$('#all').click()}});
+if(!synth)status('Este navegador não tem voz. Use o Chrome ou o Edge.');
+}
+</script>
+</body>
+</html>
