@@ -148,7 +148,7 @@ svg{width:20px;height:20px;fill:currentColor;flex:none}
 
 <div id="fab" title="Arraste para mudar de lugar">
   <span class="grip" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 5h2v2H9zm4 0h2v2h-2zM9 11h2v2H9zm4 0h2v2h-2zm-4 6h2v2H9zm4 0h2v2h-2z"/></svg></span>
-  <button id="rec" title="Gravar / parar"><i></i></button>
+  <button id="rec" title="Gravar / parar (tecla Espaço)"><i></i></button>
   <button id="pause" title="Pausar a gravação (continua no mesmo vídeo)" disabled><svg viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></button>
   <div id="clock">00:00<small>meta 2:00</small><span id="lvl" title="Volume do microfone"><i></i></span></div>
 </div>
@@ -203,6 +203,7 @@ svg{width:20px;height:20px;fill:currentColor;flex:none}
     <div id="err"></div>
     <ul>
       <li><b>Clique no texto</b> para rolar ou parar. <b>Roda do mouse</b> move o texto.</li>
+      <li><b>Tecla Espaço</b> também grava e para.</li>
       <li><b>Botão vermelho</b> grava (com contagem 3-2-1) e clica de novo para parar. Ele é flutuante: arraste para onde quiser (duplo clique na alça volta ao lugar inicial).</li>
       <li><b>Pausar</b> segura a gravação entre as partes: no fim sai um vídeo só.</li>
       <li><b>Seguir voz</b>: o texto anda sozinho conforme você fala.</li>
@@ -216,12 +217,12 @@ svg{width:20px;height:20px;fill:currentColor;flex:none}
 const $=s=>document.querySelector(s);
 const DEFAULT=`# Parte 1 — Introduction
 Hello, everyone! My name is Gilmário Batista, but my friends call me Gil. I'm 34 years old and I live in Porto Nacional, in Tocantins, Brazil.
-I study Letras — Portuguese and English — at the Federal University of Tocantins. I also work in technology. I have a small software company called GTech.
+I study Letras — Portuguese and English — at the Federal University of Tocantins. I also have a small software company called GTech.
 
 # Parte 2 — Why I want to learn English
-Why do I want to learn English? First, English is everywhere in my job. When I was working as an IT analyst, I read manuals and error messages in English every day.
+Why do I want to learn English? First, English is everywhere in my job. When I was working in IT, I read manuals in English every day.
 Second, I want to be a teacher and help my future students speak English with confidence.
-And English opens doors: I can travel and meet people from other countries.
+And English opens doors to travel and new friends.
 
 # Parte 3 — My best strategies
 Now, my best strategies. When I started, I didn't understand much. So I changed the language on my phone and computer to English. I watched series with English subtitles, and I listened to podcasts while I was driving.
@@ -231,8 +232,7 @@ I also practise speaking. Sometimes I talk to myself in the car! It sounds funny
 Here are some tips for my future students and friends.
 One: practise a little every day. Fifteen minutes a day is better than three hours on Sunday.
 Two: don't be afraid of making mistakes. They are part of learning.
-Three: use English in your real life — on your phone, in your games, in your hobbies.
-And four: be patient. Nobody learns a language in a week.
+And three: be patient. Nobody learns a language in a week.
 
 # Parte 5 — Closing
 So, that's me! Thank you very much for watching. Bye!`;
@@ -240,7 +240,8 @@ So, that's me! Thank you very much for watching. Bye!`;
 const store={get(k,d){try{const v=localStorage.getItem('tp_'+k);return v===null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('tp_'+k,JSON.stringify(v))}catch(e){}}};
 const djb2=t=>{let h=5381;for(let i=0;i<t.length;i++)h=(Math.imul(h,33)^t.charCodeAt(i))>>>0;return h};
 // roteiro mudou (versão 2, mais curta): troca o antigo salvo, se ele não foi editado
-if(store.get('defVer',1)<2){const old=store.get('script',null);if(old===null||djb2(old)===3676313930)store.set('script',DEFAULT);store.set('defVer',2)}
+if(store.get('defVer',1)<3){const v2=store.get('script',null);if(v2!==null&&djb2(v2)===2488230790)store.set('script',DEFAULT)}
+if(store.get('defVer',1)<2){const old=store.get('script',null);if(old===null||djb2(old)===3676313930)store.set('script',DEFAULT);store.set('defVer',3)}
 const S={fs:store.get('fs',44),tw:store.get('tw',900),ph:store.get('ph',44),sp:store.get('sp',5),mirror:store.get('mirror',false),
   cd:store.get('cd',true),grid:store.get('grid',false),ly:store.get('ly',0),autoRoll:store.get('autoRoll',true),q:store.get('q','720'),cam:store.get('cam',''),mic:store.get('mic',''),script:store.get('script',DEFAULT)};
 
@@ -556,6 +557,16 @@ fab.addEventListener('click',e=>{if(fdMoved){e.stopPropagation();e.preventDefaul
 fab.addEventListener('dblclick',e=>{if(e.target.closest('button'))return;fp=null;store.set('fab',null);initFab()});
 addEventListener('resize',()=>{if(fp)fp=placeFab(fp.x,fp.y)});
 initFab();
+
+// ---- keyboard: Space = gravar/parar ----
+addEventListener('keydown',e=>{
+  if(e.code!=='Space'&&e.key!==' ')return;
+  const el=document.activeElement;if(el&&(el.tagName==='TEXTAREA'||el.tagName==='SELECT'||(el.tagName==='INPUT'&&el.type!=='range'&&el.type!=='checkbox')))return;
+  if($('#trim').classList.contains('open')||$('#start'))return;
+  e.preventDefault();if(e.repeat)return;if(el&&el.blur)el.blur();
+  if($('#rec').disabled)return;$('#rec').click();
+},true);
+addEventListener('keyup',e=>{if(e.code==='Space'){const el=document.activeElement;if(!el||el.tagName!=='TEXTAREA')e.preventDefault()}},true);
 
 addEventListener('resize',apply);
 render();apply();requestAnimationFrame(frame);loadTakes();
