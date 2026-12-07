@@ -186,7 +186,7 @@ function fillVoices(){
   $('#voice').innerHTML=h||'<option>Nenhuma voz disponível</option>';
   if([...$('#voice').options].some(o=>o.value===pref))$('#voice').value=pref;
 }
-fetch('audio/manifest.json').then(r=>r.ok?r.json():null).then(j=>{man=j;fillVoices()}).catch(()=>fillVoices());
+fetch('audio/manifest.json').then(r=>r.ok?r.json():null).then(j=>{man=j;fillVoices()}).catch(()=>{if(location.protocol==='file:')man={};fillVoices()});
 if(synth){fillVoices();synth.onvoiceschanged=fillVoices}
 $('#voice').onchange=()=>{store.set('voice2',$('#voice').value);stopAll()};
 const rateEl=$('#rate');rateEl.value=store.get('rate2',0.95);
